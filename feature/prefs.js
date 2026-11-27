@@ -308,12 +308,20 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
 
         const identifyRow = this._identifyWindowsRow(settings);
         let rows = [];
-        const rebuild = () => {
+        // expandId: the add-in whose row is open again after rebuilding.
+        const rebuild = (expandId = null) => {
             [...rows, identifyRow].forEach(row => row.get_parent() && group.remove(row));
-            rows = load().map(addin => this._addinRow(addins, addin, change, () => {
-                save(load().filter(other => other.id !== addin.id));
-                rebuild();
-            }));
+            rows = load().map(addin => {
+                const row = this._addinRow(addins, addin, change, {
+                    remove: () => {
+                        save(load().filter(other => other.id !== addin.id));
+                        rebuild();
+                    },
+                    reopen: () => rebuild(addin.id),
+                });
+                row.expanded = addin.id === expandId;
+                return row;
+            });
             [...rows, identifyRow].forEach(row => group.add(row));
         };
         addButton.connect('clicked', () => {
@@ -330,7 +338,7 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
     }
 
     /** One add-in: its switch, and its fields when expanded. */
-    _addinRow(addins, addin, change, remove) {
+    _addinRow(addins, addin, change, {remove, reopen}) {
         const row = new Adw.ExpanderRow({use_markup: false});
         const describe = current => {
             const status = addins.addinAvailability(current);
@@ -377,6 +385,49 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
         entry('Window to place where the panel was: class, app ID or title (empty: none)', 'window');
         entry('Icon: an icon name or an app ID (optional)', 'icon');
         entry('Process name, to show whether it is running (optional)', 'process');
+
+        // [custom-addins:states-preference] The state command and the states
+        // its output is matched against, each with an icon and, if wanted, a
+        // command of its own. See docs/custom-addins.md#custom-addins-states
+        entry('State command (optional): what it prints picks the state', 'stateCommand');
+        const states = addin.states.map(state => ({...state}));
+        const saveStates = () => set('states', states.map(state => ({...state})));
+        states.forEach((state, index) => {
+            const stateEntry = (title, field) => {
+                const entryRow = new Adw.EntryRow({title, text: state[field], show_apply_button: true});
+                entryRow.connect('apply', () => {
+                    state[field] = entryRow.text.trim();
+                    saveStates();
+                });
+                row.add_row(entryRow);
+                return entryRow;
+            };
+            const matchRow = stateEntry(`State ${index + 1}: when the output contains`, 'match');
+            const removeState = new Gtk.Button({
+                icon_name: 'user-trash-symbolic', valign: Gtk.Align.CENTER,
+                tooltip_text: 'Remove this state', css_classes: ['flat'],
+            });
+            removeState.connect('clicked', () => {
+                states.splice(index, 1);
+                saveStates();
+                reopen();
+            });
+            matchRow.add_suffix(removeState);
+            stateEntry(`State ${index + 1}: icon`, 'icon');
+            stateEntry(`State ${index + 1}: command instead of the add-in's (optional)`, 'command');
+        });
+        const addStateRow = new Adw.ActionRow({
+            title: 'Add a state',
+            subtitle: 'The first state whose text the output contains counts.',
+        });
+        const addState = new Gtk.Button({label: 'Add', valign: Gtk.Align.CENTER, sensitive: states.length < addins.MAX_STATES});
+        addState.connect('clicked', () => {
+            states.push({match: '', icon: '', command: ''});
+            saveStates();
+            reopen();
+        });
+        addStateRow.add_suffix(addState);
+        row.add_row(addStateRow);
 
         const showForType = () => {
             const isCommand = addins.ADDIN_TYPES[typeRow.selected] === 'command';

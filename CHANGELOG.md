@@ -11,6 +11,11 @@ on is listed in the README under "Tested releases".
   or, in Large spacing, its own button. An add-in runs a command or presses
   a keyboard shortcut; it can keep the panel open, show an icon, and show
   whether its process is running.
+- Add-in states: an optional state command tells which state an add-in is
+  in; each state has an icon, shown on the add-in's button when the panel
+  opens, and can have a command of its own (for toggles). The state command
+  gets 2 seconds; a timeout or failure is shown as a GNOME error
+  notification, once until it works again, and never holds the panel up.
 - Window placement works for any target: the window an add-in opens is
   placed where the panel was, recognised by part of its class, app ID or
   title. **Identify a window** in the preferences lists the windows that

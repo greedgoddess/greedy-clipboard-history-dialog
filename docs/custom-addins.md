@@ -35,26 +35,61 @@ field is saved when you press Enter or its check mark.
 | Window to place | Part of the window's class, app ID or title; `*` for any window; empty if the add-in opens no window. Use [Identify a window](#window-identifier-listen) to find it. |
 | Icon | An icon name from the icon theme (for example `audio-headphones-symbolic`) or an app ID (for example `org.gnome.Calculator`), for the button in Large spacing. |
 | Process name | If given, the button is greyed out with a red dot while no process of that name runs. |
+| State command | Optional. A command whose output tells which state the add-in is in (see [states](#custom-addins-states)). |
+| States | Each: the text the output must contain, the icon to show then, and optionally a command to run in that state instead of the add-in's. |
 
 The row's subtitle says what the add-in does, or why it cannot run yet.
+
+<a id="custom-addins-states"></a>
+### States
+
+An add-in can show what state something is in before you click it, and do
+something different depending on that state. Give it a **state command**: a
+command that prints the current state. Then add **states**: for each, the
+text to look for in what the command printed, and an icon. In Large spacing,
+the add-in's button then shows the icon of the state it is in.
+
+- The state command runs each time the panel opens, and again shortly after
+  the add-in was used while the panel stayed open. The panel does not wait
+  for it: it opens at once with the add-in's own icon, and the icon changes
+  when the answer arrives.
+- The first state whose text is contained in the output counts, without
+  regard to case. If none matches, the add-in's own icon stays.
+- A state can have a **command of its own**. Starting the add-in while it is
+  in that state runs that command instead of the add-in's. That makes a
+  toggle: in state "on", the command switches off, and the other way round.
+  The second shortcut press reads the state the same way before it runs.
+- **Time limit:** the state command gets 2 seconds. After that it is stopped,
+  and a GNOME error notification says that the add-in's state is not
+  available and why. The same happens when the command cannot be started or
+  fails. You are told once, not at every opening of the panel, until reading
+  works again. The add-in itself still starts, with its own command.
 
 ### Example: EarPort
 
 [EarPort](https://github.com/Anoryth/earport) shows AirPods in GNOME's quick
 settings and has no window of its own; it is controlled by a keyboard
-shortcut and over D-Bus. Either makes a small add-in:
+shortcut and over D-Bus. As an add-in whose button shows whether noise
+cancelling is on, and toggles it:
 
-| | As a shortcut | As a command |
-| --- | --- | --- |
-| What it does | Presses a keyboard shortcut | Runs a command |
-| Value | `<Super><Shift>n` (EarPort's default for cycling noise control) | `gdbus call --session --dest io.github.anoryth.EarPort --object-path /io/github/anoryth/EarPort --method io.github.anoryth.EarPort1.SetNoiseControlMode anc` |
-| Keep the panel open | (not offered) | on, if you like |
-| Window to place | empty | empty |
-| Icon | `audio-headphones-symbolic` | `audio-headphones-symbolic` |
-| Process name | `earport-daemon` | `earport-daemon` |
+| Field | Value |
+| --- | --- |
+| What it does | Runs a command |
+| Command | `gdbus call --session --dest io.github.anoryth.EarPort --object-path /io/github/anoryth/EarPort --method io.github.anoryth.EarPort1.SetNoiseControlMode anc` |
+| Keep the panel open | on, to see the icon change |
+| Window to place | empty |
+| Icon | `audio-headphones-symbolic` |
+| Process name | `earport-daemon` |
+| State command | `gdbus call --session --dest io.github.anoryth.EarPort --object-path /io/github/anoryth/EarPort --method org.freedesktop.DBus.Properties.Get io.github.anoryth.EarPort1 NoiseControlMode` |
+| State 1 | output contains `'anc'`; icon of your choice for "on"; command: the one above, ending in `off` instead of `anc` |
+| State 2 | output contains `'off'`; icon of your choice for "off"; command: the one above (ending in `anc`) |
 
-The shortcut and the D-Bus names are EarPort's, taken from its README; check
-them there if they do not work.
+The state command prints `(<'anc'>,)`, `(<'off'>,)`, `(<'transparency'>,)` or
+`(<'adaptive'>,)`; add states for the last two if you use them. The simpler
+alternative without states is an add-in that presses EarPort's own shortcut,
+`<Super><Shift>n`, which cycles through the modes. The D-Bus names and the
+shortcut are EarPort's, taken from its source and README; check them there if
+they do not work.
 
 ### What can be placed, and what cannot
 
@@ -128,6 +163,24 @@ with the reason, and the preferences show the same reason in the row.
 terminal splits words and quotes. No shell runs it, so `|`, `>`, `$HOME` and
 `~` mean nothing; for those, use `sh -c '…'` as the command. The program runs
 with your own rights, like anything you start yourself.
+
+<a id="custom-addins-state-read"></a>
+<a id="custom-addins-state-match"></a>
+<a id="custom-addins-states-preference"></a>
+## `custom-addins:state-read`, `custom-addins:state-match`, `custom-addins:states-preference`
+
+How [states](#custom-addins-states) work in the code. `stateOf()` in the
+switch starts the state command without a shell, collects what it prints,
+and stops it with a timer after `STATE_TIMEOUT_MS` (2 seconds); the timer is
+removed when the command answers in time and when the extension is disabled.
+Reading is asynchronous throughout, so neither the panel nor GNOME Shell
+waits on it. A timeout, a command that cannot be started and a command that
+exits with an error go to `Main.notifyError()`, GNOME's error notification,
+once per add-in until a read succeeds again. `matchState()` picks the first
+state whose text the output contains. `addinAvailability()` takes the state
+into account: a state's own command replaces the add-in's. The preferences
+show the state command and three fields per state in the add-in's row, with
+at most eight states.
 
 <a id="custom-addins-shortcut"></a>
 <a id="custom-addins-keys"></a>
@@ -205,12 +258,15 @@ the extension is disabled, which includes logging out.
 ## Testing
 
 `tests/js/customAddins.test.mjs` covers reading entries, shortcuts, commands,
-window matching, availability, the key order and the identifier's list.
+window matching, availability, states and their commands, the key order and
+the identifier's list.
 `tests/js/passwordManagerSwitch.test.mjs` runs the switch itself against
 stand-ins for GNOME Shell: the second shortcut press running a command,
 pressing a shortcut after the panel has closed, keeping the panel open,
-notifications for add-ins that cannot run, placing the matching window and
-no other, and the identifier listening only when asked.
+notifications for add-ins that cannot run, reading states (including a
+state command that never answers: stopped after the time limit, one error
+notification), placing the matching window and no other, and the identifier
+listening only when asked.
 
 By hand, on a GNOME desktop:
 
@@ -228,5 +284,13 @@ By hand, on a GNOME desktop:
 5. With Large spacing on, each enabled add-in has a button with its icon;
    with a process name that is not running, the button is greyed out with a
    red dot and still works.
-6. A command that does not exist: starting the add-in shows a notification
+6. An add-in with a state command and two states (for example a state
+   command `cat /tmp/addin-state` with the states `on` and `off`, each with
+   an icon; write `on` or `off` into that file): the button shows the icon
+   of the state when the panel opens. With a command per state, starting the
+   add-in runs the one for the current state.
+7. A state command that does not answer (`sleep 30`): the panel opens at
+   once, and after 2 seconds a GNOME error notification says the state is
+   not available; opening the panel again does not repeat it.
+8. A command that does not exist: starting the add-in shows a notification
    that names the missing program.

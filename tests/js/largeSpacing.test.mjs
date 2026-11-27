@@ -155,6 +155,46 @@ test('a custom add-in gets a button with its own icon and name, and no indicator
     mode.destroy();
 });
 
+test("an add-in with states: the button shows the state's icon, and the add-in's own when the state is unknown", async () => {
+    const {menu, box} = fakeMenu();
+    const addin = {id: 'custom-1', name: 'Noise control', windowName: '', custom: true, desktopIds: [],
+        iconName: 'audio-headphones-symbolic', hasStates: true};
+    let state = {match: 'anc', icon: 'headphones-on'};
+    const targets = {enabledProviders: () => [addin], isRunning: async () => null, stateOf: async () => state,
+        open: async () => {}};
+    const mode = new LargeSpacing(menu, fakeSettings({'large-spacing': true, 'password-managers': []}), 'css', () => targets);
+    await tick();
+    const [button] = buttonsOf(box);
+    assert.equal(button.providerIcon.gicon.name, 'headphones-on');
+    state = {match: 'off', icon: 'headphones-off'};
+    menu.emit('open-state-changed', true);
+    await tick();
+    assert.equal(button.providerIcon.gicon.name, 'headphones-off', 'read again when the panel opens');
+    state = null;
+    menu.emit('open-state-changed', true);
+    await tick();
+    assert.equal(button.providerIcon.gicon.name, 'audio-headphones-symbolic');
+    mode.destroy();
+});
+
+test('after a button was used with the panel still open, the states are read again', async () => {
+    const {menu, box} = fakeMenu();
+    const addin = {id: 'custom-1', name: 'Noise control', windowName: '', custom: true, desktopIds: [], iconName: 'x'};
+    let reads = 0;
+    const targets = {enabledProviders: () => [addin], isRunning: async () => null,
+        stateOf: async () => { reads += 1; return null; }, open: async () => {}};
+    const mode = new LargeSpacing(menu, fakeSettings({'large-spacing': true, 'password-managers': []}), 'css', () => targets);
+    await tick();
+    const before = reads;
+    menu.isOpen = true;
+    buttonsOf(box)[0].emit('clicked');
+    await tick();
+    globalThis.__runTimers();
+    await tick();
+    assert.equal(reads, before + 1);
+    mode.destroy();
+});
+
 test('no password manager enabled: no extra button', () => {
     const {menu, box} = fakeMenu();
     const pm = fakePasswordManagers({enabled: []});

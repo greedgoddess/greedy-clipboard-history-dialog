@@ -169,6 +169,14 @@ Enabled [custom add-ins](custom-addins.md) get a button in the same way,
 after the password managers, with the icon given in the add-in (an icon name
 or an app ID), and the running indicator if the add-in names a process.
 
+<a id="large-spacing-provider-state"></a>
+`large-spacing:provider-state`: an add-in with
+[states](custom-addins.md#custom-addins-states) shows the icon of the state
+it is in. The state is read when the panel opens and shortly after a button
+was used while the panel stayed open, with a time limit and without holding
+the panel up; until the answer is there, and when the state is unknown, the
+button shows the add-in's own icon.
+
 Whether each password manager is running is checked whenever the panel opens.
 While one is not running, its icon is greyed out (colours removed and faded)
 and a small red dot shows in the button's corner. This is an indicator only: the button stays clickable,

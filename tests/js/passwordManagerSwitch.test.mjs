@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const customAddins = await import('../../feature/customAddins.js');
-const {PasswordManagerSwitch} = await import('../../feature/passwordManagerSwitch.js');
+const {PasswordManagerSwitch, STATE_TIMEOUT_MS} = await import('../../feature/passwordManagerSwitch.js');
 const {WindowIdentifier, LISTEN_SECONDS} = await import('../../feature/windowIdentifier.js');
 
 function signals() {
@@ -48,9 +48,12 @@ function fakeWindow({wmClass = '', title = '', appId = null} = {}) {
 
 function setup(addins, extra = {}) {
     globalThis.__spawned = [];
+    globalThis.__stopped = [];
+    globalThis.__outputs = {};
     globalThis.__keys = [];
     globalThis.__notifications.length = 0;
-    globalThis.__programs = {'gnome-calculator': '/usr/bin/gnome-calculator', gdbus: '/usr/bin/gdbus'};
+    globalThis.__programs = {'gnome-calculator': '/usr/bin/gnome-calculator', gdbus: '/usr/bin/gdbus',
+        'earport-get': '/usr/bin/earport-get', 'earport-set': '/usr/bin/earport-set'};
     globalThis.__runTimers();    // Nothing left over from an earlier test
     const display = signals();
     globalThis.global = {get_pointer: () => [400, 800], display, stage: {}};
@@ -165,6 +168,103 @@ test('an add-in without a window entry waits for no window', async () => {
     press();
     await settle();
     assert.equal(display.handlers.size, 0);
+    sw.destroy();
+});
+
+const anc = {name: 'Noise control', command: 'earport-set toggle', keepOpen: true, stateCommand: 'earport-get mode',
+    states: [{match: "'anc'", icon: 'headphones-on', command: 'earport-set off'},
+        {match: "'off'", icon: 'headphones-off', command: 'earport-set anc'}]};
+
+test('state: the state command is run and its output picks the state', async () => {
+    const {sw} = setup([anc]);
+    const [target] = sw.enabledProviders();
+    globalThis.__outputs = {'earport-get': "(<'anc'>,)"};
+    assert.equal((await sw.stateOf(target)).icon, 'headphones-on');
+    globalThis.__outputs = {'earport-get': "(<'off'>,)"};
+    assert.equal((await sw.stateOf(target)).icon, 'headphones-off');
+    globalThis.__outputs = {'earport-get': "(<'adaptive'>,)"};
+    assert.equal(await sw.stateOf(target), null, 'a state that is not listed');
+    assert.deepEqual(globalThis.__notifications, [], 'an unlisted state is no error');
+    assert.deepEqual(globalThis.__spawned, [], 'reading the state starts nothing else');
+    sw.destroy();
+});
+
+test('state: starting the add-in runs the command of the state it is in', async () => {
+    const {sw, menu} = setup([anc]);
+    globalThis.__outputs = {'earport-get': "(<'anc'>,)"};
+    await sw.open(sw.enabledProviders()[0]);
+    assert.deepEqual(globalThis.__spawned, [['earport-set', 'off']]);
+    assert.equal(menu.closed, 0, 'kept open, as the add-in asks');
+    globalThis.__outputs = {'earport-get': "(<'transparency'>,)"};
+    await sw.open(sw.enabledProviders()[0]);
+    assert.deepEqual(globalThis.__spawned.at(-1), ['earport-set', 'toggle'], "unknown state: the add-in's own command");
+    sw.destroy();
+});
+
+test('state: a command that does not answer is stopped after the time limit, with one error notification', async () => {
+    const {sw} = setup([anc]);
+    const [target] = sw.enabledProviders();
+    globalThis.__outputs = {'earport-get': {hangs: true}};
+    const pending = sw.stateOf(target);
+    await settle();
+    assert.equal(Object.values(globalThis.__delays).at(-1), STATE_TIMEOUT_MS / 1000);
+    assert.deepEqual(globalThis.__stopped, [], 'not stopped before the time is up');
+    globalThis.__runTimers();
+    assert.equal(await pending, null);
+    assert.deepEqual(globalThis.__stopped, [['earport-get', 'mode']]);
+    assert.equal(globalThis.__notifications.length, 1);
+    assert.equal(globalThis.__notifications[0].error, true, 'a GNOME error notification');
+    assert.match(globalThis.__notifications[0].title, /Noise control: state not available/);
+    assert.match(globalThis.__notifications[0].body, /did not answer within 2 seconds/);
+
+    const again = sw.stateOf(target);
+    await settle();
+    globalThis.__runTimers();
+    await again;
+    assert.equal(globalThis.__notifications.length, 1, 'told once, not at every opening');
+
+    globalThis.__outputs = {'earport-get': "(<'anc'>,)"};
+    assert.equal((await sw.stateOf(target)).icon, 'headphones-on');
+    globalThis.__outputs = {'earport-get': {hangs: true}};
+    const third = sw.stateOf(target);
+    await settle();
+    globalThis.__runTimers();
+    await third;
+    assert.equal(globalThis.__notifications.length, 2, 'told again after it had worked in between');
+    sw.destroy();
+});
+
+test('state: a failing or missing state command is reported, and the add-in still starts', async () => {
+    const {sw} = setup([anc]);
+    globalThis.__outputs = {'earport-get': {fails: true}};
+    await sw.open(sw.enabledProviders()[0]);
+    assert.match(globalThis.__notifications[0].body, /state command failed/);
+    assert.deepEqual(globalThis.__spawned, [['earport-set', 'toggle']]);
+    sw.destroy();
+
+    const second = setup([{...anc, name: 'Other'}]);
+    globalThis.__outputs = {'earport-get': {cannotStart: true}};
+    assert.equal(await second.sw.stateOf(second.sw.enabledProviders()[0]), null);
+    assert.match(globalThis.__notifications[0].body, /could not be started/);
+    second.sw.destroy();
+});
+
+test('state: disabling while a state command runs leaves no timer and no notification', async () => {
+    const {sw} = setup([anc]);
+    globalThis.__outputs = {'earport-get': {hangs: true}};
+    const pending = sw.stateOf(sw.enabledProviders()[0]);
+    await settle();
+    sw.destroy();
+    assert.equal(globalThis.__runTimers(), 0, 'the time limit was removed');
+    globalThis.__stopped.length = 0;
+    assert.deepEqual(globalThis.__notifications, []);
+    void pending;
+});
+
+test('state: targets without states are not asked', async () => {
+    const {sw} = setup([{command: 'gnome-calculator'}]);
+    assert.equal(await sw.stateOf(sw.enabledProviders()[0]), null);
+    assert.equal(await sw.stateOf({id: '1password', name: '1Password'}), null);
     sw.destroy();
 });
 

@@ -21,6 +21,7 @@ import GLib from 'gi://GLib';
 export const ADDIN_ID_PREFIX = 'custom-';
 export const ADDIN_TYPES = ['command', 'shortcut'];
 const DEFAULT_ICON = 'application-x-executable-symbolic';
+export const MAX_STATES = 8;
 
 /** [custom-addins:entries]
  * The add-ins stored in the 'custom-addins' setting: one JSON object per
@@ -54,6 +55,12 @@ export function parseAddins(strings) {
             window: field(raw.window),
             process: field(raw.process),
             keepOpen: raw.keepOpen === true,
+            stateCommand: field(raw.stateCommand),
+            states: (Array.isArray(raw.states) ? raw.states : []).slice(0, MAX_STATES).map(state => ({
+                match: field(state?.match),
+                icon: field(state?.icon),
+                command: field(state?.command),
+            })),
         });
     }
     return addins;
@@ -153,9 +160,12 @@ export function windowMatches(pattern, info) {
 /** [custom-addins:availability]
  * Whether an add-in can run, and if not, why: a command needs a program that
  * exists, a shortcut needs to be understood. Returns {available, reason} and,
- * for use, {argv} or {keys}.
+ * for use, {argv} or {keys}. state is the state the add-in is in, if known:
+ * a state with a command of its own runs that instead of the add-in's.
  * See docs/custom-addins.md#custom-addins-availability */
-export function addinAvailability(addin) {
+export function addinAvailability(addin, state = null) {
+    if (state?.command)
+        addin = {...addin, type: 'command', command: state.command};
     if (addin.type === 'shortcut') {
         const keys = parseShortcut(addin.shortcut);
         return keys
@@ -171,6 +181,22 @@ export function addinAvailability(addin) {
     return program
         ? {available: true, argv}
         : {available: false, reason: `The program "${argv[0]}" was not found.`};
+}
+
+/** [custom-addins:state-match]
+ * The state an add-in is in, from what its state command printed: the first
+ * state whose text is contained in the output, without regard to case. A
+ * state without text never matches. Returns the state or null (unknown).
+ * See docs/custom-addins.md#custom-addins-states */
+export function matchState(states, output) {
+    const text = String(output ?? '').toLowerCase();
+    return states.find(state => state.match && text.includes(state.match.toLowerCase())) ?? null;
+}
+
+/** Whether an add-in has states to read: a state command that can be read
+ * and at least one state with text. */
+export function hasStates(addin) {
+    return Boolean(commandArgv(addin.stateCommand)) && addin.states.some(state => state.match);
 }
 
 /** [custom-addins:target]
@@ -189,6 +215,7 @@ export function asTarget(addin) {
         desktopIds: addin.icon ? [addin.icon, `${addin.icon}.desktop`] : [],
         iconName: addin.icon || DEFAULT_ICON,
         processName: addin.process,
+        hasStates: hasStates(addin),
         matchesWindow: info => windowMatches(addin.window, info),
     };
 }

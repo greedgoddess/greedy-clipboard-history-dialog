@@ -118,6 +118,7 @@ const STUBS = {
         globalThis.__notifications = [];
         export const uiGroup = {add_child: actor => globalThis.__uiGroup.add(actor)};
         export const notify = (title, body) => globalThis.__notifications.push({title, body});
+        export const notifyError = (title, body) => globalThis.__notifications.push({title, body, error: true});
         // Keybindings registered with Main.wm, by name, for tests to press.
         globalThis.__keybindings = {};
         export const wm = {
@@ -184,13 +185,26 @@ const STUBS = {
             is_cancelled() { return this.cancelled; }
         }
         // Subprocess: pgrep "finds" 1Password when globalThis.__running is true.
+        // Commands with an entry in globalThis.__outputs are state commands:
+        // a string is what they print, {fails: true} exits unsuccessfully,
+        // {hangs: true} never answers until it is stopped with force_exit().
         class Subprocess {
             static new(argv) {
-                if (argv[0] !== 'pgrep')
+                const answer = globalThis.__outputs?.[argv[0]];
+                if (answer?.cannotStart)
+                    throw new Error('No such file or directory');
+                if (argv[0] !== 'pgrep' && answer === undefined)
                     (globalThis.__spawned ??= []).push(argv);
-                return new Subprocess(argv);
+                return new Subprocess(argv, answer);
             }
-            constructor(argv) { this.argv = argv; }
+            constructor(argv, answer) { this.argv = argv; this.answer = answer; this.stopped = false; }
+            communicate_utf8_async() {
+                if (this.answer?.hangs)
+                    return new Promise(resolve => { this.finish = () => resolve(['', '']); });
+                return Promise.resolve([typeof this.answer === 'string' ? this.answer : '', '']);
+            }
+            force_exit() { this.stopped = true; (globalThis.__stopped ??= []).push(this.argv); this.finish?.(); }
+            get_successful() { return !this.stopped && !this.answer?.fails; }
             async wait_check_async() {
                 if (this.argv[0] === 'pgrep' && !globalThis.__running)
                     throw new Error('exit status 1');
@@ -207,7 +221,7 @@ const STUBS = {
             Subprocess,
             ThemedIcon,
             DesktopAppInfo: {new: () => null},
-            SubprocessFlags: {NONE: 0, STDOUT_SILENCE: 1, STDERR_SILENCE: 2},
+            SubprocessFlags: {NONE: 0, STDOUT_SILENCE: 1, STDERR_SILENCE: 2, STDOUT_PIPE: 4},
             IOErrorEnum: {CANCELLED: 19},
             FileQueryInfoFlags: {NOFOLLOW_SYMLINKS: 1},
             // Files: build-info.json for the update notifier; folders with a

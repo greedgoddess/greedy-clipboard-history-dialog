@@ -30,6 +30,8 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import {PROVIDERS, availability, isProviderWindow, isRunning} from './passwordManagers.js';
 import {CornerRounder} from './roundedCorners.js';
 
+Gio._promisify(Gio.Subprocess.prototype, 'communicate_utf8_async');
+
 // The original extension's keybinding, in its settings schema.
 const SHORTCUT_KEY = 'toggle-shortcut';
 // A search window can take several seconds to appear; give up waiting after this.
@@ -41,6 +43,8 @@ const KEEP_IN_PLACE_MS = 1500;
 // that the panel no longer holds the keyboard; its keys follow this far apart.
 const SHORTCUT_DELAY_MS = 250;
 const SHORTCUT_KEY_STAGGER_MS = 15;
+// An add-in's state command gets this long to answer; then it is stopped.
+export const STATE_TIMEOUT_MS = 2000;
 
 /** [password-manager:enabled]
  * The enabled password managers, in the order of PROVIDERS: the ones whose
@@ -144,6 +148,10 @@ export class PasswordManagerSwitch {
         // installed (the file is then not there to import).
         this._customAddins = customAddins;
         this._keyTimeoutIds = new Set();
+        this._stateTimeoutIds = new Set();
+        // Add-ins whose state could not be read last time: told once, not at
+        // every opening of the panel, until reading works again.
+        this._stateFailures = new Set();
         this._virtualKeyboard = null;
         this._cancellable = new Gio.Cancellable();
         this._windowCreatedId = 0;
@@ -181,9 +189,64 @@ export class PasswordManagerSwitch {
     }
 
     /** Starts the target where the panel is, as the second press of the
-     * shortcut does; used by the buttons in Large spacing. */
+     * shortcut does; used by the buttons in Large spacing. The promise
+     * resolves when the target has been started. */
     open(provider) {
-        this._switchTo(provider).catch(error => console.warn(`${provider.name}: ${error.message}`));
+        return this._switchTo(provider).catch(error => console.warn(`${provider.name}: ${error.message}`));
+    }
+
+    /** [custom-addins:state-read]
+     * The state a custom add-in is in: runs its state command, without a
+     * shell, and matches what it prints against the add-in's states. The
+     * command gets STATE_TIMEOUT_MS; after that it is stopped, so a tool
+     * that does not answer never holds anything up. A timeout, a command
+     * that cannot be started and a command that fails are reported as a
+     * GNOME error notification, once until reading works again. Returns the
+     * state, or null when the add-in has none or it could not be read.
+     * See docs/custom-addins.md#custom-addins-states */
+    async stateOf(provider) {
+        if (!provider.custom || !provider.hasStates)
+            return null;
+        const addin = provider.addin;
+        const fail = reason => {
+            if (!this._stateFailures.has(addin.id)) {
+                this._stateFailures.add(addin.id);
+                (Main.notifyError ?? Main.notify)(`${addin.name}: state not available`, reason);
+            }
+            return null;
+        };
+        let process;
+        try {
+            process = Gio.Subprocess.new(this._customAddins.commandArgv(addin.stateCommand),
+                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE);
+        } catch (error) {
+            return fail(`Its state command could not be started: ${error.message}`);
+        }
+        let timedOut = false;
+        const timeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, STATE_TIMEOUT_MS, () => {
+            this._stateTimeoutIds.delete(timeoutId);
+            timedOut = true;
+            process.force_exit();
+            return GLib.SOURCE_REMOVE;
+        });
+        this._stateTimeoutIds.add(timeoutId);
+        let output = '';
+        let failure = null;
+        try {
+            [output] = await process.communicate_utf8_async(null, this._cancellable);
+        } catch (error) {
+            failure = error;
+        }
+        if (this._stateTimeoutIds.delete(timeoutId))
+            GLib.source_remove(timeoutId);
+        if (this._cancellable.is_cancelled())
+            return null;
+        if (timedOut)
+            return fail(`Its state command did not answer within ${STATE_TIMEOUT_MS / 1000} seconds and was stopped.`);
+        if (failure || !process.get_successful())
+            return fail(`Its state command failed${failure ? `: ${failure.message}` : '.'}`);
+        this._stateFailures.delete(addin.id);
+        return this._customAddins.matchState(addin.states, output);
     }
 
     _onShortcut() {
@@ -215,8 +278,10 @@ export class PasswordManagerSwitch {
             this._menu.close();
 
         const label = `${provider.name} ${provider.windowName}`.trim();
+        // An add-in with states is asked for its state first: a state can
+        // have a command of its own (for example "off" while it is on).
         const status = addin
-            ? this._customAddins.addinAvailability(addin)
+            ? this._customAddins.addinAvailability(addin, await this.stateOf(provider))
             : await availability(provider, this._cancellable);
         if (this._cancellable.is_cancelled())
             return;
@@ -382,9 +447,10 @@ export class PasswordManagerSwitch {
         this._cancellable.cancel();
         this._stopWaiting();
         this._stopKeeping?.();
-        for (const id of this._keyTimeoutIds)
+        for (const id of [...this._keyTimeoutIds, ...this._stateTimeoutIds])
             GLib.source_remove(id);
         this._keyTimeoutIds.clear();
+        this._stateTimeoutIds.clear();
         this._virtualKeyboard = null;
         this._cornerRounder.destroy();
         this._menu = null;

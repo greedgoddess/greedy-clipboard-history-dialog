@@ -18,6 +18,7 @@
 
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
 
@@ -162,7 +163,10 @@ export class LargeSpacing {
         // See docs/large-spacing.md#large-spacing-provider-buttons
         const passwordManagers = this._passwordManagers?.();
         this._providerButtons = (passwordManagers?.enabledProviders() ?? []).map(provider => {
-            const button = this._providerButton(provider, () => this._passwordManagers?.()?.open(provider));
+            const button = this._providerButton(provider, () => {
+                // If the panel stays open, the button shows the new state.
+                Promise.resolve(this._passwordManagers?.()?.open(provider)).then(() => this._refreshSoon());
+            });
             return {provider, button};
         });
         const optional = this._providerButtons.map(({button}) => button);
@@ -253,21 +257,45 @@ export class LargeSpacing {
      * the app is not running. Indicator only: the buttons stay clickable,
      * and the shortcut keeps working. */
     async _refreshProviderButtons() {
+        await Promise.all((this._providerButtons ?? []).map(entry => this._refreshProviderButton(entry)));
+    }
+
+    async _refreshProviderButton(entry) {
         const passwordManagers = this._passwordManagers?.();
-        for (const entry of this._providerButtons ?? []) {
-            const running = await passwordManagers?.isRunning(entry.provider);
-            if (!this._providerButtons?.includes(entry))
-                continue;    // Rebuilt or switched off meanwhile
-            const off = running === false;
-            const icon = entry.button.providerIcon;
-            // Greyed out: colours removed and faded; colours back when running.
-            if (off && !icon.get_effect('greedy-greyed-out'))
-                icon.add_effect_with_name('greedy-greyed-out', new Clutter.DesaturateEffect({factor: 1.0}));
-            else if (!off)
-                icon.remove_effect_by_name('greedy-greyed-out');
-            icon.opacity = off ? 140 : 255;
-            entry.button.providerDot.visible = off;
-        }
+        // [large-spacing:provider-state] A custom add-in with states shows
+        // the icon of the state it is in; read when the panel opens, with a
+        // time limit, while the panel is already usable.
+        // See docs/large-spacing.md#large-spacing-provider-buttons
+        const [running, state] = await Promise.all([
+            passwordManagers?.isRunning(entry.provider),
+            passwordManagers?.stateOf?.(entry.provider) ?? null,
+        ]);
+        if (!this._providerButtons?.includes(entry))
+            return;    // Rebuilt or switched off meanwhile
+        const off = running === false;
+        const icon = entry.button.providerIcon;
+        icon.gicon = state?.icon
+            ? appIcon([state.icon, `${state.icon}.desktop`], state.icon)
+            : appIcon(entry.provider.desktopIds, entry.provider.iconName);
+        // Greyed out: colours removed and faded; colours back when running.
+        if (off && !icon.get_effect('greedy-greyed-out'))
+            icon.add_effect_with_name('greedy-greyed-out', new Clutter.DesaturateEffect({factor: 1.0}));
+        else if (!off)
+            icon.remove_effect_by_name('greedy-greyed-out');
+        icon.opacity = off ? 140 : 255;
+        entry.button.providerDot.visible = off;
+    }
+
+    /** Reads the buttons' states again shortly after one was used, giving
+     * the tool a moment to change. */
+    _refreshSoon() {
+        if (this._refreshSoonId || !this._applied || !this._menu?.isOpen)
+            return;
+        this._refreshSoonId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
+            this._refreshSoonId = 0;
+            this._refreshProviderButtons();
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     /** Replaces each tab's name with its icon; the name stays as the
@@ -341,6 +369,9 @@ export class LargeSpacing {
             return;
         if (this._applied)
             this._unapply();
+        if (this._refreshSoonId)
+            GLib.source_remove(this._refreshSoonId);
+        this._refreshSoonId = 0;
         this._settingsIds.forEach(id => this._settings.disconnect(id));
         this._menu.disconnect(this._openId);
         this._theme.unload_stylesheet(this._stylesheet);

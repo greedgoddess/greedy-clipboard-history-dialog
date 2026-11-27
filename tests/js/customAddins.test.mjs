@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const {parseAddins, serializeAddins, newAddin, parseShortcut, commandArgv, windowMatches, addinAvailability,
-    asTarget, enabledAddinTargets} = await import('../../feature/customAddins.js');
+    asTarget, enabledAddinTargets, matchState, hasStates, MAX_STATES} = await import('../../feature/customAddins.js');
 const {shortcutAction, shortcutSteps, windowInfo} = await import('../../feature/passwordManagerSwitch.js');
 const {addIdentified} = await import('../../feature/windowIdentifier.js');
 
@@ -15,7 +15,8 @@ const entry = fields => JSON.stringify({id: 'custom-1', ...fields});
 test('entries: fields get their types and defaults', () => {
     const [addin] = parseAddins([entry({name: ' Calculator ', enabled: true, command: 'gnome-calculator', keepOpen: 'yes'})]);
     assert.deepEqual(addin, {id: 'custom-1', name: 'Calculator', enabled: true, type: 'command',
-        command: 'gnome-calculator', shortcut: '', icon: '', window: '', process: '', keepOpen: false});
+        command: 'gnome-calculator', shortcut: '', icon: '', window: '', process: '', keepOpen: false,
+        stateCommand: '', states: []});
 });
 
 test('entries: damaged, foreign and duplicate entries are skipped, the rest kept', () => {
@@ -120,4 +121,44 @@ test('window identifier: newest first, each window once, at most eight, never th
         list = addIdentified(list, {wmClass: `W${i}`, appId: '', title: ''}, 'opened');
     assert.equal(list.length, 8);
     assert.equal(list[0].wmClass, 'W11');
+});
+
+const ancStates = [{match: "'anc'", icon: 'audio-headphones-symbolic', command: 'earport-set off'},
+    {match: "'off'", icon: 'audio-volume-muted-symbolic', command: 'earport-set anc'}];
+
+test('states: read with their fields, damaged ones tolerated, at most eight', () => {
+    const [addin] = parseAddins([entry({stateCommand: ' earport-get ', states: [...ancStates, null, {match: 7}, 'text']})]);
+    assert.equal(addin.stateCommand, 'earport-get');
+    assert.deepEqual(addin.states.slice(0, 2), ancStates);
+    assert.deepEqual(addin.states.slice(2), Array(3).fill({match: '', icon: '', command: ''}));
+    const many = parseAddins([entry({states: Array(20).fill({match: 'x'})})])[0];
+    assert.equal(many.states.length, MAX_STATES);
+    assert.deepEqual(parseAddins([entry({states: 'no list'})])[0].states, []);
+});
+
+test('states: the first state whose text the output contains, without regard to case', () => {
+    assert.equal(matchState(ancStates, "(<'anc'>,)\n"), ancStates[0]);
+    assert.equal(matchState(ancStates, "(<'OFF'>,)"), ancStates[1]);
+    assert.equal(matchState(ancStates, "(<'transparency'>,)"), null, 'an unknown state');
+    assert.equal(matchState(ancStates, ''), null);
+    assert.equal(matchState([{match: '', icon: 'x', command: ''}], 'anything'), null, 'a state without text never matches');
+    assert.equal(matchState([{match: 'a', icon: '1'}, {match: 'anc', icon: '2'}], 'anc').icon, '1', 'the first match counts');
+});
+
+test('states: an add-in has states only with a readable state command and a state with text', () => {
+    const [addin] = parseAddins([entry({stateCommand: 'earport-get', states: ancStates})]);
+    assert.equal(hasStates(addin), true);
+    assert.equal(asTarget(addin).hasStates, true);
+    assert.equal(hasStates({...addin, stateCommand: ''}), false);
+    assert.equal(hasStates({...addin, states: [{match: '', icon: 'x', command: ''}]}), false);
+});
+
+test("states: a state's own command runs instead of the add-in's", () => {
+    globalThis.__programs = {'earport-set': '/usr/bin/earport-set', toggle: '/usr/bin/toggle'};
+    const [addin] = parseAddins([entry({command: 'toggle', states: ancStates})]);
+    assert.deepEqual(addinAvailability(addin, ancStates[0]).argv, ['earport-set', 'off']);
+    assert.deepEqual(addinAvailability(addin, null).argv, ['toggle'], 'unknown state: the add-in\'s command');
+    assert.deepEqual(addinAvailability(addin, {match: 'x', icon: 'i', command: ''}).argv, ['toggle']);
+    const shortcut = {...addin, type: 'shortcut', shortcut: '<Super>n'};
+    assert.deepEqual(addinAvailability(shortcut, ancStates[1]).argv, ['earport-set', 'anc'], 'also for a shortcut add-in');
 });
