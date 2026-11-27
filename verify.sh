@@ -71,6 +71,14 @@ say "== Hover preview =="
 say "$([[ "$(dconf read "${SETTINGS_PATH}hover-preview" 2>/dev/null)" == true ]] && echo On || echo "Off (Preferences → Cursor-Follow → Preview on hover)")"
 
 say
+say "== Custom add-ins =="
+if grep -q 'customAddins: true' "$INSTALL_DIR/features.js" 2>/dev/null; then
+    say "Installed; defined: $(dconf read "${SETTINGS_PATH}custom-addins" 2>/dev/null | grep -o '"id"' | wc -l); enabled: $(dconf read "${SETTINGS_PATH}custom-addins" 2>/dev/null | grep -o '"enabled":true' | wc -l)"
+else
+    say "Not installed (./install.sh --with-custom-addins adds them)"
+fi
+
+say
 say "== Gestures =="
 if grep -q 'gestures: true' "$INSTALL_DIR/features.js" 2>/dev/null; then
     say "Installed; three-finger tap: $(dconf read "${SETTINGS_PATH}gesture-touchscreen-tap" 2>/dev/null || echo false); three-finger hold: $(dconf read "${SETTINGS_PATH}gesture-touchpad-hold" 2>/dev/null || echo false)"

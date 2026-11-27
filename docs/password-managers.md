@@ -100,6 +100,7 @@ this cannot be checked, and the password manager counts as not available.
 The extension and the preferences share this code.
 
 <a id="password-manager-settings"></a>
+<a id="password-manager-targets"></a>
 <a id="password-manager-enabled"></a>
 ## `password-manager:settings`
 
@@ -108,6 +109,12 @@ enabled password managers (empty by default), and `shortcut-password-manager`,
 the ID the second shortcut press opens (empty: nothing). The installer does
 not enable anything. `enabledProviders()` turns the IDs into password
 managers, in the order of `PROVIDERS`.
+
+`password-manager:targets`: with the [custom add-ins](custom-addins.md)
+installed, the switch works with one list of targets, the enabled password
+managers followed by the enabled add-ins, and `shortcut-password-manager` may
+name either. The switch, the window placement and the buttons in Large
+spacing are shared by both; the files are installed when either is.
 
 <a id="password-manager-preference"></a>
 <a id="password-manager-shortcut-preference"></a>

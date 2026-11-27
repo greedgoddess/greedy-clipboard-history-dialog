@@ -14,6 +14,11 @@ Considerations about the original's code, which this project uses as it is,
 are listed in
 [docs/upstream-considerations.md](docs/upstream-considerations.md).
 
+The optional custom add-ins run commands and press keyboard shortcuts that
+you define in the preferences, with your own rights and without a shell; see
+docs/custom-addins.md. The window identifier notes window titles only while
+you ask it to, for 30 seconds.
+
 Relevant here in particular:
 
 - `build.sh` and `scripts/` download and unpack releases from

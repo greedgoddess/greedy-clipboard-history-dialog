@@ -60,6 +60,7 @@ passed, for the result of each manual checklist:
 | Large spacing | [docs/large-spacing.md](docs/large-spacing.md#testing) |
 | Password managers (1Password) | [docs/password-managers.md](docs/password-managers.md#testing) |
 | Gestures | [docs/gestures.md](docs/gestures.md#testing) |
+| Custom add-ins | [docs/custom-addins.md](docs/custom-addins.md#testing) |
 
 Answer `y` if you went through it and it passed, `n` if you did not check it
 this time, or `f` if it failed. A failure stops the push with nothing

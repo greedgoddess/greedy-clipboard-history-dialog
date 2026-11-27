@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * The original preferences are unchanged, in upstream-prefs.js. This class
- * extends them and adds the "Cursor-Follow", "Password managers" (when that
- * integration is installed) and "About" groups.
+ * extends them and adds the "Cursor-Follow", "Password managers" and "Custom
+ * add-ins" (each when installed) and "About" groups.
  * See docs/cursor-follow.md#cursor-follow-preference
  */
 
@@ -42,8 +42,13 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
             // Loaded only when installed: without the integration its files
             // are not there.
             const passwordManagers = FEATURES.passwordManagers ? await import('./passwordManagers.js') : null;
+            const customAddins = FEATURES.customAddins ? await import('./customAddins.js') : null;
             if (passwordManagers)
                 this._addPasswordManagerGroup(page, passwordManagers);
+            if (customAddins)
+                this._addCustomAddinsGroup(page, customAddins);
+            if (passwordManagers || customAddins)
+                this._addShortcutTargetRow(page, passwordManagers, customAddins);
             if (FEATURES.gestures)
                 this._addGesturesGroup(page);
             this._addAboutGroup(page, passwordManagers);
@@ -223,21 +228,35 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
             group.add(row);
         }
 
-        // [password-manager:shortcut-preference] Which enabled password
-        // manager the second press of the shortcut opens, or none; shown
-        // under the shortcut setting.
+        page._passwordManagerSettings = settings;    // Keep alive with the page
+        page.add(group);
+    }
+
+    /** [password-manager:shortcut-preference]
+     * Which enabled target the second press of the shortcut starts, or none:
+     * a password manager or a custom add-in. Directly under the shortcut
+     * itself, in the original's "Keyboard Shortcut" group; in a group of its
+     * own if a release of the original no longer has that one.
+     * See docs/password-managers.md#password-manager-preference */
+    _addShortcutTargetRow(page, passwordManagers, customAddins) {
+        const settings = this.getSettings();
         const shortcutRow = new Adw.ComboRow({
             title: 'Second shortcut press opens',
             subtitle: 'Pressing the shortcut again while the panel is open.',
         });
+        const targets = () => [
+            ...(passwordManagers?.PROVIDERS ?? [])
+                .filter(provider => settings.get_strv('password-managers').includes(provider.id)),
+            ...customAddins?.enabledAddinTargets(settings.get_strv('custom-addins')) ?? [],
+        ];
         let choices = [];
         let filling = false;
         const fill = () => {
             filling = true;
-            const providers = PROVIDERS.filter(provider => enabled().includes(provider.id));
-            choices = ['', ...providers.map(provider => provider.id)];
+            const enabled = targets();
+            choices = ['', ...enabled.map(target => target.id)];
             shortcutRow.model = Gtk.StringList.new(
-                ['Nothing (closes the panel)', ...providers.map(p => `${p.name} ${p.windowName}`)]);
+                ['Nothing (closes the panel)', ...enabled.map(t => `${t.name} ${t.windowName}`.trim())]);
             const current = choices.indexOf(settings.get_string('shortcut-password-manager'));
             shortcutRow.selected = current >= 0 ? current : 0;
             filling = false;
@@ -246,16 +265,222 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
             if (!filling)
                 settings.set_string('shortcut-password-manager', choices[shortcutRow.selected] ?? '');
         });
-        settings.connect('changed::password-managers', fill);
-        settings.connect('changed::shortcut-password-manager', fill);
+        for (const key of ['password-managers', 'custom-addins', 'shortcut-password-manager'])
+            settings.connect(`changed::${key}`, fill);
         fill();
-        // Directly under the shortcut itself, in the original's "Keyboard
-        // Shortcut" group; in this group if a release of the original no
-        // longer has it.
-        (findGroup(page, 'Keyboard Shortcut') ?? group).add(shortcutRow);
 
-        page._passwordManagerSettings = settings;    // Keep alive with the page
+        let group = findGroup(page, 'Keyboard Shortcut');
+        if (!group) {
+            group = new Adw.PreferencesGroup({title: 'Second shortcut press'});
+            page.add(group);
+        }
+        group.add(shortcutRow);
+        page._shortcutTargetSettings = settings;    // Keep alive with the page
+    }
+
+    /** [custom-addins:preference]
+     * The "Custom add-ins" group: one expandable row per add-in, with its
+     * switch and its fields, a button to add one, and the window identifier.
+     * A changed field is saved when applied (Enter, or the check mark).
+     * See docs/custom-addins.md#custom-addins-preference */
+    _addCustomAddinsGroup(page, addins) {
+        const settings = this.getSettings();
+        const group = new Adw.PreferencesGroup({
+            title: 'Custom add-ins',
+            description: 'Start something of your own from the clipboard panel: a command, or a keyboard ' +
+                'shortcut. An enabled add-in can be chosen for the second shortcut press and, in Large ' +
+                'spacing, gets a button.',
+        });
+        const addButton = new Gtk.Button({label: 'Add', valign: Gtk.Align.CENTER});
+        group.header_suffix = addButton;
+
+        const load = () => addins.parseAddins(settings.get_strv('custom-addins'));
+        const save = list => settings.set_strv('custom-addins', addins.serializeAddins(list));
+        const change = (id, field, value) => {
+            const list = load();
+            const addin = list.find(other => other.id === id);
+            if (!addin)
+                return null;
+            addin[field] = value;
+            save(list);
+            return addin;
+        };
+
+        const identifyRow = this._identifyWindowsRow(settings);
+        let rows = [];
+        const rebuild = () => {
+            [...rows, identifyRow].forEach(row => row.get_parent() && group.remove(row));
+            rows = load().map(addin => this._addinRow(addins, addin, change, () => {
+                save(load().filter(other => other.id !== addin.id));
+                rebuild();
+            }));
+            [...rows, identifyRow].forEach(row => group.add(row));
+        };
+        addButton.connect('clicked', () => {
+            const list = load();
+            list.push(addins.newAddin(list));
+            save(list);
+            rebuild();
+            rows.at(-1).expanded = true;
+        });
+        rebuild();
+
+        page._customAddinSettings = settings;    // Keep alive with the page
         page.add(group);
+    }
+
+    /** One add-in: its switch, and its fields when expanded. */
+    _addinRow(addins, addin, change, remove) {
+        const row = new Adw.ExpanderRow({use_markup: false});
+        const describe = current => {
+            const status = addins.addinAvailability(current);
+            row.title = current.name;
+            if (!status.available)
+                row.subtitle = status.reason;
+            else if (current.type === 'shortcut')
+                row.subtitle = `Presses ${current.shortcut}`;
+            else
+                row.subtitle = `Runs ${current.command}`;
+        };
+        const set = (field, value) => {
+            const current = change(addin.id, field, value);
+            if (current)
+                describe(current);
+        };
+
+        const enabled = new Gtk.Switch({active: addin.enabled, valign: Gtk.Align.CENTER});
+        enabled.connect('notify::active', () => set('enabled', enabled.active));
+        row.add_suffix(enabled);
+
+        const entry = (title, field) => {
+            const entryRow = new Adw.EntryRow({title, text: addin[field], show_apply_button: true});
+            entryRow.connect('apply', () => set(field, entryRow.text.trim()));
+            row.add_row(entryRow);
+            return entryRow;
+        };
+        entry('Name', 'name');
+        const typeRow = new Adw.ComboRow({
+            title: 'What it does',
+            model: Gtk.StringList.new(['Runs a command', 'Presses a keyboard shortcut']),
+            selected: addins.ADDIN_TYPES.indexOf(addin.type),
+        });
+        row.add_row(typeRow);
+        const commandRow = entry('Command, for example: gnome-calculator', 'command');
+        const shortcutRow = entry('Keyboard shortcut, for example: <Super><Shift>n', 'shortcut');
+        const keepOpenRow = new Adw.SwitchRow({
+            title: 'Keep the panel open',
+            subtitle: 'For a command that opens no window.',
+            active: addin.keepOpen,
+        });
+        keepOpenRow.connect('notify::active', () => set('keepOpen', keepOpenRow.active));
+        row.add_row(keepOpenRow);
+        entry('Window to place where the panel was: class, app ID or title (empty: none)', 'window');
+        entry('Icon: an icon name or an app ID (optional)', 'icon');
+        entry('Process name, to show whether it is running (optional)', 'process');
+
+        const showForType = () => {
+            const isCommand = addins.ADDIN_TYPES[typeRow.selected] === 'command';
+            commandRow.visible = isCommand;
+            keepOpenRow.visible = isCommand;
+            shortcutRow.visible = !isCommand;
+        };
+        typeRow.connect('notify::selected', () => {
+            set('type', addins.ADDIN_TYPES[typeRow.selected]);
+            showForType();
+        });
+        showForType();
+
+        const removeRow = new Adw.ActionRow({title: 'Remove this add-in'});
+        const removeButton = new Gtk.Button({
+            icon_name: 'user-trash-symbolic', valign: Gtk.Align.CENTER,
+            tooltip_text: 'Remove', css_classes: ['flat'],
+        });
+        removeButton.connect('clicked', remove);
+        removeRow.add_suffix(removeButton);
+        row.add_row(removeRow);
+
+        describe(addin);
+        return row;
+    }
+
+    /** [window-identifier:preference]
+     * "Identify a window": asks the extension to listen for half a minute and
+     * lists the windows it notes, each with what identifies it and a button
+     * that copies that text, for an add-in's window field.
+     * See docs/custom-addins.md#window-identifier-listen */
+    _identifyWindowsRow(settings) {
+        const LISTEN_SECONDS = 30;
+        const idle = 'Lists the windows that open or get the focus during the next 30 seconds, with what ' +
+            'identifies them.';
+        const row = new Adw.ExpanderRow({title: 'Identify a window', subtitle: idle});
+        const startButton = new Gtk.Button({label: 'Start', valign: Gtk.Align.CENTER});
+        row.add_suffix(startButton);
+
+        let rows = [];
+        const fill = () => {
+            rows.forEach(resultRow => row.remove(resultRow));
+            rows = settings.get_strv('identified-windows').map(text => {
+                let info = {};
+                try {
+                    info = JSON.parse(text);
+                } catch {
+                    // Shown as an unnamed window.
+                }
+                const best = info.appId || info.wmClass || info.title || '';
+                const resultRow = new Adw.ActionRow({
+                    use_markup: false,
+                    title: best || 'Window without a name',
+                    subtitle: [`Class: ${info.wmClass || '—'}`, `App ID: ${info.appId || '—'}`,
+                        `Title: ${info.title || '—'}`, info.how === 'opened' ? 'opened' : 'focused'].join(' · '),
+                    subtitle_selectable: true,
+                });
+                const copy = new Gtk.Button({
+                    icon_name: 'edit-copy-symbolic', valign: Gtk.Align.CENTER,
+                    tooltip_text: 'Copy for the window field', css_classes: ['flat'], sensitive: Boolean(best),
+                });
+                copy.connect('clicked', () => copy.get_clipboard().set(best));
+                resultRow.add_suffix(copy);
+                row.add_row(resultRow);
+                return resultRow;
+            });
+        };
+
+        let fallbackId = 0;
+        let answered = false;
+        const finish = message => {
+            if (fallbackId)
+                GLib.source_remove(fallbackId);
+            fallbackId = 0;
+            startButton.sensitive = true;
+            startButton.label = 'Start';
+            row.subtitle = message;
+        };
+        startButton.connect('clicked', () => {
+            answered = false;
+            startButton.sensitive = false;
+            startButton.label = 'Listening…';
+            row.subtitle = 'Listening: now open the window, or click on it.';
+            row.expanded = true;
+            settings.set_int64('identify-windows-request', Math.floor(GLib.get_real_time() / 1e6));
+            // The extension ends the listening itself; this is for when it
+            // does not answer (not running, or still the code from before).
+            fallbackId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, LISTEN_SECONDS + 5, () => {
+                fallbackId = 0;
+                finish(answered ? idle : 'No answer from the extension. After installing, log out and back in.');
+                return GLib.SOURCE_REMOVE;
+            });
+        });
+        settings.connect('changed::identified-windows', () => {
+            answered = true;
+            fill();
+        });
+        settings.connect('changed::identify-windows-request', () => {
+            if (settings.get_int64('identify-windows-request') === 0 && !startButton.sensitive)
+                finish(idle);
+        });
+        row.connect('destroy', () => fallbackId && GLib.source_remove(fallbackId));
+        fill();
+        return row;
     }
 
     /** [gestures:preference]

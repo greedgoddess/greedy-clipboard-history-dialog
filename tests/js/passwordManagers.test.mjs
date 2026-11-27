@@ -27,10 +27,11 @@ test('enabled password managers: any number, in registry order, unknown IDs igno
 });
 
 test('the shortcut: switches to the chosen password manager only if enabled and the panel is open', () => {
-    assert.equal(shortcutAction('', ['1password'], true).action, 'toggle');
+    assert.equal(shortcutAction('', [onePassword], true).action, 'toggle');
     assert.equal(shortcutAction('1password', [], true).action, 'toggle', 'chosen but not enabled');
-    assert.equal(shortcutAction('1password', ['1password'], false).action, 'toggle', 'panel closed');
-    const result = shortcutAction('1password', ['1password'], true);
+    assert.equal(shortcutAction('1password', [onePassword], false).action, 'toggle', 'panel closed');
+    assert.equal(shortcutAction('custom-1', [onePassword], true).action, 'toggle', 'another target chosen');
+    const result = shortcutAction('1password', [onePassword], true);
     assert.equal(result.action, 'switch');
     assert.equal(result.provider, onePassword);
 });

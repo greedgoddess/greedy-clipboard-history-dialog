@@ -138,6 +138,23 @@ test('password managers that finish loading later still get their buttons', () =
     mode.destroy();
 });
 
+test('a custom add-in gets a button with its own icon and name, and no indicator without a process', async () => {
+    const {menu, box} = fakeMenu();
+    const opened = [];
+    const addin = {id: 'custom-1', name: 'Noise control', windowName: '', custom: true, desktopIds: [],
+        iconName: 'audio-headphones-symbolic'};
+    const targets = {enabledProviders: () => [addin], isRunning: async () => null, open: t => opened.push(t.id)};
+    const mode = new LargeSpacing(menu, fakeSettings({'large-spacing': true, 'password-managers': []}), 'css', () => targets);
+    await tick();
+    const [button] = buttonsOf(box);
+    assert.equal(button.accessible_name, 'Noise control');
+    assert.equal(button.providerIcon.gicon.name, 'audio-headphones-symbolic');
+    assert.equal(button.providerDot.visible, false);
+    button.emit('clicked');
+    assert.deepEqual(opened, ['custom-1']);
+    mode.destroy();
+});
+
 test('no password manager enabled: no extra button', () => {
     const {menu, box} = fakeMenu();
     const pm = fakePasswordManagers({enabled: []});

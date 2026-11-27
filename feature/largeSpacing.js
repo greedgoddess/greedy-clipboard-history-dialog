@@ -72,9 +72,6 @@ function findByStyleClass(actor, styleClass) {
     return null;
 }
 
-/** A password manager's app icon, looked up in GNOME Shell's app registry,
- * which answers quietly when an ID is not installed (a native package and a
- * Flatpak use different IDs). */
 function findAllByStyleClass(actor, styleClass, found = []) {
     if (actor.has_style_class_name?.(styleClass))
         found.push(actor);
@@ -83,14 +80,17 @@ function findAllByStyleClass(actor, styleClass, found = []) {
     return found;
 }
 
-function appIcon(desktopIds) {
+/** A target's icon: its app icon, looked up in GNOME Shell's app registry,
+ * which answers quietly when an ID is not installed (a native package and a
+ * Flatpak use different IDs); otherwise the named icon from the icon theme. */
+function appIcon(desktopIds, iconName = 'dialog-password-symbolic') {
     const appSystem = Shell.AppSystem?.get_default?.();
-    for (const id of desktopIds) {
+    for (const id of desktopIds ?? []) {
         const icon = appSystem?.lookup_app(id)?.get_icon();
         if (icon)
             return icon;
     }
-    return new Gio.ThemedIcon({name: 'dialog-password-symbolic'});
+    return new Gio.ThemedIcon({name: iconName});
 }
 
 export class LargeSpacing {
@@ -112,7 +112,7 @@ export class LargeSpacing {
         this._stylesheet = stylesheet;
         this._theme.load_stylesheet(stylesheet);
 
-        this._settingsIds = ['changed::large-spacing', 'changed::password-managers']
+        this._settingsIds = ['changed::large-spacing', 'changed::password-managers', 'changed::custom-addins']
             .map(signal => settings.connect(signal, () => this._update()));
         // [large-spacing:provider-indicator] Whether each password manager is
         // running is checked whenever the panel opens.
@@ -232,7 +232,10 @@ export class LargeSpacing {
     /** A button with the password manager's icon, and a small red dot in its
      * corner that shows while the app is not running. */
     _providerButton(provider, onClick) {
-        const icon = new St.Icon({gicon: appIcon(provider.desktopIds), style_class: 'greedy-spacing-icon'});
+        const icon = new St.Icon({
+            gicon: appIcon(provider.desktopIds, provider.iconName),
+            style_class: 'greedy-spacing-icon',
+        });
         const dot = new St.Widget({
             style_class: 'greedy-spacing-indicator',
             x_align: Clutter.ActorAlign.END,
@@ -242,7 +245,7 @@ export class LargeSpacing {
         const content = new St.Widget({layout_manager: new Clutter.BinLayout(), x_expand: true});
         content.add_child(icon);
         content.add_child(dot);
-        const button = this._button(null, `${provider.name} ${provider.windowName}`, onClick, content);
+        const button = this._button(null, `${provider.name} ${provider.windowName}`.trim(), onClick, content);
         return Object.assign(button, {providerIcon: icon, providerDot: dot});
     }
 

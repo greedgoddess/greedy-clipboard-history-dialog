@@ -62,6 +62,23 @@ run "$REPO/install.sh" --yes
 check "the 1Password integration carries over as password managers" 'grep -q "passwordManagers: true" "$EXT_DIR/features.js" && [[ $(setting "$NEW_PATH" password-managers) == "['"'"'1password'"'"']" && $(setting "$NEW_PATH" shortcut-password-manager) == "'"'"'1password'"'"'" && -z $(setting "$NEW_PATH" quick-access) ]]'
 run "$REPO/install.sh" --yes --without-password-managers
 
+# ---- Custom add-ins: left out unless asked for; share files with password managers
+make_build true plain
+run "$REPO/install.sh" --yes
+check "custom add-ins left out by default" '[[ ! -e "$EXT_DIR/customAddins.js" && ! -e "$EXT_DIR/windowIdentifier.js" && ! -e "$EXT_DIR/passwordManagerSwitch.js" ]] && grep -q "customAddins: false" "$EXT_DIR/features.js"'
+run "$REPO/install.sh" --yes --with-custom-addins
+check "--with-custom-addins includes them and the shared switch" '[[ -f "$EXT_DIR/customAddins.js" && -f "$EXT_DIR/windowIdentifier.js" && -f "$EXT_DIR/passwordManagerSwitch.js" && -f "$EXT_DIR/passwordManagers.js" ]] && grep -q "customAddins: true" "$EXT_DIR/features.js"'
+dconf write "${NEW_PATH}custom-addins" "['{\"id\":\"custom-1\",\"enabled\":true}']"
+dconf write "${NEW_PATH}shortcut-password-manager" "'custom-1'"
+run "$REPO/install.sh" --yes
+check "a plain install keeps them and the shortcut target, without password managers" 'grep -q "customAddins: true" "$EXT_DIR/features.js" && [[ $(setting "$NEW_PATH" shortcut-password-manager) == "'"'"'custom-1'"'"'" ]]'
+run "$REPO/install.sh" --yes --with-password-managers --without-custom-addins
+check "--without-custom-addins removes its files, keeps the switch for password managers" '[[ ! -e "$EXT_DIR/customAddins.js" && ! -e "$EXT_DIR/windowIdentifier.js" && -f "$EXT_DIR/passwordManagerSwitch.js" ]]'
+check "--without-custom-addins resets the shortcut target but keeps the definitions" '[[ $(setting "$NEW_PATH" shortcut-password-manager) == "'"''"'" && $(setting "$NEW_PATH" custom-addins) == *custom-1* ]]'
+run "$REPO/install.sh" --yes --without-password-managers
+check "with neither, the shared switch goes too" '[[ ! -e "$EXT_DIR/passwordManagerSwitch.js" && ! -e "$EXT_DIR/passwordManagers.js" ]]'
+dconf reset "${NEW_PATH}custom-addins"
+
 # ---- Gestures: left out unless asked for ----------------------------------------
 make_build true plain
 run "$REPO/install.sh" --yes

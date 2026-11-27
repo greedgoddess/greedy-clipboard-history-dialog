@@ -33,6 +33,11 @@ preferences:
   it with `./install.sh --with-password-managers`; see
   [password managers](docs/password-managers.md). Thanks to 1Password for a
   native Linux app.
+- **Custom add-ins** (optional, not installed by default): start something
+  of your own from the panel, a command or a keyboard shortcut, defined in
+  the preferences; a window it opens is placed where the panel was. Install
+  them with `./install.sh --with-custom-addins`; see
+  [custom add-ins](docs/custom-addins.md).
 - **Gestures** (optional, not installed by default): a three-finger tap on
   the touchscreen opens the panel at the center of the fingers, a
   three-finger hold on the touchpad at the pointer; each switchable, with a
@@ -121,8 +126,8 @@ can change all of them.
 history and settings over, then removes the old extension.
 
 **Optional features:** `./install.sh --with-password-managers` adds the
-password manager integration, `--with-gestures` the gestures, and
-`--with-large-spacing` large spacing;
+password manager integration, `--with-custom-addins` custom add-ins,
+`--with-gestures` the gestures, and `--with-large-spacing` large spacing;
 `--without-…` removes them. All are left out by default, and each is kept
 by later installs. (`--with-1password` is the older name for the first.)
 
@@ -157,6 +162,8 @@ installing it.
 | Large spacing: taller tabs, icon buttons that work | A GNOME desktop | By hand, with [its checklist](docs/large-spacing.md#testing) |
 | Password managers: switches to 1Password Quick Access, where the panel was | A GNOME desktop with 1Password | By hand, with [its checklist](docs/password-managers.md#testing) |
 | Hover preview | A GNOME desktop | By hand, with [its checklist](docs/hover-preview.md#testing) |
+| Gestures | A GNOME desktop with a touchscreen and touchpad | By hand, with [its checklist](docs/gestures.md#testing) |
+| Custom add-ins: commands, shortcut presses, window placement | A GNOME desktop | By hand, with [its checklist](docs/custom-addins.md#testing); not yet checked by hand |
 
 ### Verified GNOME Shell versions
 
@@ -177,7 +184,7 @@ in [the testing checklist](docs/cursor-follow.md#testing).
 This project's version is in [`VERSION`](VERSION) and the
 [changelog](CHANGELOG.md); releases are tagged `vX.Y.Z` on GitHub. The
 installed extension shows both versions, for example
-`1.4.0 (Clipboard History 1.0, release 3)`; `build/BUILD-INFO` and the
+`1.5.0 (Clipboard History 1.0, release 3)`; `build/BUILD-INFO` and the
 `build-info.json` inside each build record the full provenance.
 
 ## Development

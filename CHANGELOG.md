@@ -3,6 +3,21 @@
 Versions of this project. The Clipboard History release each build is based
 on is listed in the README under "Tested releases".
 
+## 1.5.0 — not released yet
+
+- Custom add-ins, optional and not installed by default
+  (`./install.sh --with-custom-addins`; then Preferences → Custom add-ins):
+  start something of your own from the panel, by the second shortcut press
+  or, in Large spacing, its own button. An add-in runs a command or presses
+  a keyboard shortcut; it can keep the panel open, show an icon, and show
+  whether its process is running.
+- Window placement works for any target: the window an add-in opens is
+  placed where the panel was, recognised by part of its class, app ID or
+  title. **Identify a window** in the preferences lists the windows that
+  open or get the focus during 30 seconds, with what identifies them.
+- The switch behind the password managers is shared by both; **Second
+  shortcut press opens** lists password managers and add-ins.
+
 ## 1.4.0 — 2026-11-09
 
 - Gestures, optional and not installed by default

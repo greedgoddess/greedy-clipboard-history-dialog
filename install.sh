@@ -12,6 +12,7 @@
 #
 # Optional features are left out unless asked for, and removed again with the
 # matching --without-… flag; without either flag, a machine keeps what it has:
+#   --with-custom-addins      commands and shortcuts of your own, from the panel
 #   --with-gestures           three-finger tap and hold gestures
 #   --with-password-managers  password manager integration (third-party
 #                             apps; 1Password for now). --with-1password and
@@ -40,6 +41,11 @@ usage() {
     say "  --without-password-managers"
     say "              leave the password manager integration out (the default;"
     say "              --with-1password and --without-1password still work)"
+    say "  --with-custom-addins"
+    say "              include custom add-ins: commands and keyboard shortcuts of your"
+    say "              own, started from the panel; defined in the preferences"
+    say "  --without-custom-addins"
+    say "              leave custom add-ins out (the default; your definitions are kept)"
     say "  --with-gestures"
     say "              include the gestures: three-finger tap (touchscreen) and hold"
     say "              (touchpad) to open the panel; each switched on in the preferences"
@@ -66,6 +72,7 @@ WITH_PASSWORD_MANAGERS="$(grep -qE '(passwordManagers|quickAccess): true' "$INST
 # (Large spacing was called touch mode, touchMode, before 1.2.0.)
 WITH_LARGE_SPACING="$(grep -qE '(largeSpacing|touchMode): true' "$INSTALL_DIR/features.js" 2>/dev/null && echo true || echo false)"
 WITH_GESTURES="$(grep -q 'gestures: true' "$INSTALL_DIR/features.js" 2>/dev/null && echo true || echo false)"
+WITH_CUSTOM_ADDINS="$(grep -q 'customAddins: true' "$INSTALL_DIR/features.js" 2>/dev/null && echo true || echo false)"
 other_args=()
 for arg in "$@"; do
     case "$arg" in
@@ -74,6 +81,8 @@ for arg in "$@"; do
         --allow-untested) ALLOW_UNTESTED=1 ;;
         --with-password-managers|--with-1password) WITH_PASSWORD_MANAGERS=true ;;
         --without-password-managers|--without-1password) WITH_PASSWORD_MANAGERS=false ;;
+        --with-custom-addins) WITH_CUSTOM_ADDINS=true ;;
+        --without-custom-addins) WITH_CUSTOM_ADDINS=false ;;
         --with-gestures) WITH_GESTURES=true ;;
         --without-gestures) WITH_GESTURES=false ;;
         --with-large-spacing) WITH_LARGE_SPACING=true ;;
@@ -152,13 +161,19 @@ cp -a -- "$BUILT_DIR/." "$STAGE_DIR/"
 # docs/large-spacing.md#large-spacing-install-option
 cat > "$STAGE_DIR/features.js" <<FEATURES
 // Written by install.sh; see feature/features.js.
-export const FEATURES = {passwordManagers: $WITH_PASSWORD_MANAGERS, largeSpacing: $WITH_LARGE_SPACING, gestures: $WITH_GESTURES};
+export const FEATURES = {passwordManagers: $WITH_PASSWORD_MANAGERS, largeSpacing: $WITH_LARGE_SPACING, gestures: $WITH_GESTURES, customAddins: $WITH_CUSTOM_ADDINS};
 FEATURES
 if [[ "$WITH_GESTURES" != true ]]; then
     rm -f -- "$STAGE_DIR/gestures.js"
 fi
-if [[ "$WITH_PASSWORD_MANAGERS" != true ]]; then
+# [custom-addins:install] The password managers and the custom add-ins share
+# the switch and its helpers: those go only when neither is installed.
+# See docs/custom-addins.md#custom-addins-install
+if [[ "$WITH_PASSWORD_MANAGERS" != true && "$WITH_CUSTOM_ADDINS" != true ]]; then
     rm -f -- "$STAGE_DIR/passwordManagerSwitch.js" "$STAGE_DIR/passwordManagers.js" "$STAGE_DIR/roundedCorners.js"
+fi
+if [[ "$WITH_CUSTOM_ADDINS" != true ]]; then
+    rm -f -- "$STAGE_DIR/customAddins.js" "$STAGE_DIR/windowIdentifier.js"
 fi
 if [[ "$WITH_LARGE_SPACING" != true ]]; then
     rm -f -- "$STAGE_DIR/largeSpacing.js" "$STAGE_DIR/largeSpacing.css"
@@ -238,8 +253,15 @@ if [[ "$WITH_GESTURES" != true ]]; then
     dconf write "${SETTINGS_PATH}gesture-touchscreen-tap" false
     dconf write "${SETTINGS_PATH}gesture-touchpad-hold" false
 fi
+# What the second shortcut press starts is reset when its kind is not
+# installed: a custom add-in (IDs start with custom-) or a password manager.
+# The add-ins' definitions themselves are kept for a later --with-custom-addins.
+shortcut_target="$(dconf read "${SETTINGS_PATH}shortcut-password-manager")"
 if [[ "$WITH_PASSWORD_MANAGERS" != true ]]; then
     dconf write "${SETTINGS_PATH}password-managers" "@as []"
+    [[ "$shortcut_target" == "'custom-"* ]] || dconf write "${SETTINGS_PATH}shortcut-password-manager" "''"
+fi
+if [[ "$WITH_CUSTOM_ADDINS" != true && "$shortcut_target" == "'custom-"* ]]; then
     dconf write "${SETTINGS_PATH}shortcut-password-manager" "''"
 fi
 # Large spacing was called touch mode before: carry its switch over once. The
@@ -298,6 +320,7 @@ else
     say "Mode: user. Update notifications watch this project's repository."
 fi
 say "Password manager integration: $([[ "$WITH_PASSWORD_MANAGERS" == true ]] && echo "installed (switch password managers on in Preferences → Password managers)" || echo "not installed (add it with --with-password-managers)")"
+say "Custom add-ins: $([[ "$WITH_CUSTOM_ADDINS" == true ]] && echo "installed (define them in Preferences → Custom add-ins)" || echo "not installed (add them with --with-custom-addins)")"
 say "Gestures: $([[ "$WITH_GESTURES" == true ]] && echo "installed (switch them on in Preferences → Keyboard Shortcut and Gestures)" || echo "not installed (add them with --with-gestures)")"
 say "Large spacing: $([[ "$WITH_LARGE_SPACING" == true ]] && echo "installed (switch it on in Preferences → Cursor-Follow)" || echo "not installed (add it with --with-large-spacing)")"
 say "Notifications: $([[ "$(dconf read "${SETTINGS_PATH}update-notifications")" == true ]] && echo on || echo off) (Preferences → Cursor-Follow)"

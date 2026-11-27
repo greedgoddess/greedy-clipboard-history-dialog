@@ -165,6 +165,10 @@ with its app icon (looked up through GNOME Shell's app registry, from either
 its native package or its Flatpak). Tapping it opens the password manager's
 search window where the panel was, like the second press of the shortcut.
 
+Enabled [custom add-ins](custom-addins.md) get a button in the same way,
+after the password managers, with the icon given in the add-in (an icon name
+or an app ID), and the running indicator if the add-in names a process.
+
 Whether each password manager is running is checked whenever the panel opens.
 While one is not running, its icon is greyed out (colours removed and faded)
 and a small red dot shows in the button's corner. This is an indicator only: the button stays clickable,

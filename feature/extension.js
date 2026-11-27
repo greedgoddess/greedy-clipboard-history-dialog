@@ -78,15 +78,25 @@ export default class GreedyClipboardHistoryExtension extends UpstreamExtension {
         // [password-manager:entry-point] Only when installed with
         // --with-password-managers; otherwise its files are not there at all.
         // See docs/password-managers.md#password-manager-entry-point
-        if (FEATURES.passwordManagers) {
-            import('./passwordManagerSwitch.js').then(({PasswordManagerSwitch}) => {
+        // [custom-addins:entry-point] The custom add-ins (--with-custom-addins)
+        // use the same switch; either of the two loads it.
+        // See docs/custom-addins.md#custom-addins-entry-point
+        if (FEATURES.passwordManagers || FEATURES.customAddins) {
+            Promise.all([
+                import('./passwordManagerSwitch.js'),
+                FEATURES.customAddins ? import('./customAddins.js') : null,
+                FEATURES.customAddins ? import('./windowIdentifier.js') : null,
+            ]).then(([{PasswordManagerSwitch}, customAddins, identifier]) => {
                 if (!this._greedyEnabled)
                     return;
-                this._passwordManagers = new PasswordManagerSwitch(indicator?.menu, this.getSettings());
+                this._passwordManagers = new PasswordManagerSwitch(indicator?.menu, this.getSettings(),
+                    {customAddins});
+                if (identifier)
+                    this._windowIdentifier = new identifier.WindowIdentifier(this.getSettings());
                 // Both load in the background; if Large spacing was ready
-                // first, it adds the password manager buttons now.
+                // first, it adds the buttons now.
                 this._largeSpacing?.refresh();
-            }).catch(error => console.warn(`${this.uuid}: password manager integration not loaded: ${error.message}`));
+            }).catch(error => console.warn(`${this.uuid}: password managers and custom add-ins not loaded: ${error.message}`));
         }
 
         // [large-spacing:entry-point] Only when installed with --with-large-spacing.
@@ -111,6 +121,8 @@ export default class GreedyClipboardHistoryExtension extends UpstreamExtension {
         this._largeSpacing = null;
         this._gestures?.destroy();
         this._gestures = null;
+        this._windowIdentifier?.destroy();
+        this._windowIdentifier = null;
         this._passwordManagers?.destroy();
         this._passwordManagers = null;
         this._hoverPreview?.destroy();

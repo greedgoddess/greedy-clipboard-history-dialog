@@ -110,6 +110,7 @@ MANUAL_CHECKS=(
     "Large spacing|docs/large-spacing.md#testing"
     "Password managers (1Password)|docs/password-managers.md#testing"
     "Gestures|docs/gestures.md#testing"
+    "Custom add-ins|docs/custom-addins.md#testing"
 )
 
 entry="$(mktemp)"

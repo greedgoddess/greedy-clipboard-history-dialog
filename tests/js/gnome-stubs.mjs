@@ -89,6 +89,17 @@ const STUBS = {
         export default {
             ShaderEffect, BinLayout, DesaturateEffect,
             Action: class Action { _init() {} },
+            // A few keys by name, as Clutter.KEY_<name>, and the virtual
+            // keyboard, which records what it is asked to press.
+            KEY_Super_L: 65515, KEY_Shift_L: 65505, KEY_Control_L: 65507, KEY_Alt_L: 65513, KEY_n: 110, KEY_space: 32,
+            KeyState: {RELEASED: 0, PRESSED: 1},
+            InputDeviceType: {KEYBOARD_DEVICE: 1},
+            get_current_event_time: () => 0,
+            get_default_backend: () => ({get_default_seat: () => ({
+                create_virtual_device: () => ({
+                    notify_keyval: (time, keyval, state) => (globalThis.__keys ??= []).push([keyval, state]),
+                }),
+            })}),
             EventPhase: {CAPTURE: 0, BUBBLE: 1},
             TouchpadGesturePhase: {BEGIN: 0, UPDATE: 1, END: 2, CANCEL: 3},
             ActorAlign: {FILL: 0, START: 1, CENTER: 2, END: 3},
@@ -106,7 +117,16 @@ const STUBS = {
         globalThis.__uiGroup = new Set();
         globalThis.__notifications = [];
         export const uiGroup = {add_child: actor => globalThis.__uiGroup.add(actor)};
-        export const notify = (title, body) => globalThis.__notifications.push({title, body});`,
+        export const notify = (title, body) => globalThis.__notifications.push({title, body});
+        // Keybindings registered with Main.wm, by name, for tests to press.
+        globalThis.__keybindings = {};
+        export const wm = {
+            removeKeybinding: name => { delete globalThis.__keybindings[name]; },
+            addKeybinding: (name, settings, flags, modes, handler) => { globalThis.__keybindings[name] = handler; },
+        };
+        export const layoutManager = {getWorkAreaForMonitor: () => ({x: 0, y: 32, width: 1920, height: 1048})};`,
+    'gi://Meta': `
+        export default {KeyBindingFlags: {IGNORE_AUTOREPEAT: 1}};`,
     'resource:///org/gnome/shell/misc/config.js': `
         export const PACKAGE_VERSION = '51.1';`,
     // Timers run only when a test calls globalThis.__runTimers().
@@ -131,6 +151,16 @@ const STUBS = {
             // contents, for clearing the history at login.
             file_test: path => Boolean(globalThis.__files[path]) || path in (globalThis.__fs ?? {}),
             get_user_runtime_dir: () => '/run/user/1000',
+            // Splits words and quotes like a shell; throws on unmatched quotes.
+            shell_parse_argv(command) {
+                const argv = [];
+                const pattern = /"([^"]*)"|'([^']*)'|(\\S+)/g;
+                if ((command.match(/"/g) ?? []).length % 2 || (command.match(/'/g) ?? []).length % 2)
+                    throw new Error('Text ended before matching quote was found');
+                for (const match of command.matchAll(pattern))
+                    argv.push(match[1] ?? match[2] ?? match[3]);
+                return [true, argv];
+            },
             mkdir_with_parents: () => 0,
             file_set_contents: (path, text) => { globalThis.__fs[path] = String(text); return true; },
             file_get_contents: path => [true, new TextEncoder().encode(globalThis.__fs[path])],
@@ -139,6 +169,9 @@ const STUBS = {
             get_user_cache_dir: () => '/home/user/.cache',
             timeout_add_seconds(priority, seconds, callback) {
                 const id = nextId++; timers.set(id, callback); globalThis.__delays[id] = seconds; return id;
+            },
+            timeout_add(priority, milliseconds, callback) {
+                const id = nextId++; timers.set(id, callback); globalThis.__delays[id] = milliseconds / 1000; return id;
             },
             source_remove(id) { timers.delete(id); },
             get_real_time: () => globalThis.__now * 1e6,
@@ -152,7 +185,11 @@ const STUBS = {
         }
         // Subprocess: pgrep "finds" 1Password when globalThis.__running is true.
         class Subprocess {
-            static new(argv) { return new Subprocess(argv); }
+            static new(argv) {
+                if (argv[0] !== 'pgrep')
+                    (globalThis.__spawned ??= []).push(argv);
+                return new Subprocess(argv);
+            }
             constructor(argv) { this.argv = argv; }
             async wait_check_async() {
                 if (this.argv[0] === 'pgrep' && !globalThis.__running)

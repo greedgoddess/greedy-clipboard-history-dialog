@@ -1,21 +1,25 @@
-/* passwordManagerSwitch.js — from the clipboard panel to a password manager
+/* passwordManagerSwitch.js — from the clipboard panel to another tool
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Part of the optional password manager integration. GNOME closes a panel
- * menu as soon as another window takes the keyboard, and a password manager's
- * search window (such as 1Password Quick Access) hides as soon as it loses it,
- * so the two cannot be open at the same time. The second press of the
- * clipboard shortcut while the panel is open closes the panel and opens the
- * password manager chosen in the preferences, where the panel was. The
- * buttons in Large spacing open any enabled one the same way.
- * Explained section by section in docs/password-managers.md.
+ * Shared by two optional integrations: the password managers and the custom
+ * add-ins. GNOME closes a panel menu as soon as another window takes the
+ * keyboard, and a search window (such as 1Password Quick Access) hides as
+ * soon as it loses it, so the two cannot be open at the same time. The second
+ * press of the clipboard shortcut while the panel is open closes the panel
+ * and starts the target chosen in the preferences: a password manager's
+ * search window, or a custom add-in (a command, or a keyboard shortcut). If
+ * the target opens a window, it is placed where the panel was. The buttons in
+ * Large spacing start any enabled target the same way.
+ * Explained section by section in docs/password-managers.md and
+ * docs/custom-addins.md.
  */
 
 // Generated with AI for personal use.
 // Do NOT upload to extensions.gnome.org (EGO) unless you understand JavaScript
 // and can maintain this code.
 
+import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import Gio from 'gi://Gio';
 import Meta from 'gi://Meta';
@@ -23,7 +27,7 @@ import Shell from 'gi://Shell';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {PROVIDERS, availability, isProviderWindow, isRunning, providerById} from './passwordManagers.js';
+import {PROVIDERS, availability, isProviderWindow, isRunning} from './passwordManagers.js';
 import {CornerRounder} from './roundedCorners.js';
 
 // The original extension's keybinding, in its settings schema.
@@ -33,6 +37,10 @@ const WINDOW_WAIT_SECONDS = 15;
 // If the app moves its window itself right after showing it, put it back
 // during this long.
 const KEEP_IN_PLACE_MS = 1500;
+// A custom shortcut is pressed this long after the panel starts closing, so
+// that the panel no longer holds the keyboard; its keys follow this far apart.
+const SHORTCUT_DELAY_MS = 250;
+const SHORTCUT_KEY_STAGGER_MS = 15;
 
 /** [password-manager:enabled]
  * The enabled password managers, in the order of PROVIDERS: the ones whose
@@ -43,13 +51,46 @@ export function enabledProviders(enabledIds) {
 }
 
 /** [password-manager:shortcut-action]
- * What the shortcut does: 'switch' to the password manager chosen for the
- * shortcut, if it is enabled and the panel is open; otherwise 'toggle' the
- * panel, as the original does. Returns {action, provider}.
+ * What the shortcut does: 'switch' to the target chosen for the shortcut, if
+ * it is among the enabled targets and the panel is open; otherwise 'toggle'
+ * the panel, as the original does. targets are the enabled password managers
+ * and custom add-ins. Returns {action, provider}.
  * See docs/password-managers.md#password-manager-shortcut */
-export function shortcutAction(shortcutId, enabledIds, panelOpen) {
-    const provider = enabledIds.includes(shortcutId) ? providerById(shortcutId) : null;
+export function shortcutAction(shortcutId, targets, panelOpen) {
+    const provider = (shortcutId && targets.find(target => target.id === shortcutId)) || null;
     return provider && panelOpen ? {action: 'switch', provider} : {action: 'toggle', provider: null};
+}
+
+/** [window-placement:info]
+ * What identifies a window: its class and class instance (X11 and XWayland),
+ * its app ID (Wayland, Flatpak) and its title. Used to recognise the window a
+ * target opens, and by the window identifier.
+ * See docs/custom-addins.md#window-placement-info */
+export function windowInfo(window) {
+    return {
+        wmClass: window.get_wm_class?.() ?? '',
+        wmInstance: window.get_wm_class_instance?.() ?? '',
+        appId: window.get_sandboxed_app_id?.() ?? window.get_gtk_application_id?.() ?? '',
+        title: window.get_title?.() ?? '',
+    };
+}
+
+/** [custom-addins:keys]
+ * The key presses and releases for a shortcut, in order: modifiers down, key
+ * down, key up, modifiers up in reverse. keys is {modifiers, key} with X key
+ * names; keyval(name) gives a key's value or undefined. Returns
+ * {steps: [[keyval, pressed], …]} or {unknown: name}.
+ * See docs/custom-addins.md#custom-addins-shortcut */
+export function shortcutSteps(keys, keyval) {
+    const names = [...keys.modifiers, keys.key];
+    const values = [];
+    for (const name of names) {
+        const value = keyval(name);
+        if (typeof value !== 'number')
+            return {unknown: name};
+        values.push(value);
+    }
+    return {steps: [...values.map(v => [v, true]), ...values.toReversed().map(v => [v, false])]};
 }
 
 /** [password-manager:anchor]
@@ -96,9 +137,14 @@ export class PasswordManagerSwitch {
      * modes, so that its handler can decide between toggling the panel and
      * switching to a password manager.
      * See docs/password-managers.md#password-manager-shortcut */
-    constructor(menu, settings) {
+    constructor(menu, settings, {customAddins = null} = {}) {
         this._menu = menu;
         this._settings = settings;
+        // The customAddins.js module, or null when custom add-ins are not
+        // installed (the file is then not there to import).
+        this._customAddins = customAddins;
+        this._keyTimeoutIds = new Set();
+        this._virtualKeyboard = null;
         this._cancellable = new Gio.Cancellable();
         this._windowCreatedId = 0;
         this._waitTimeoutId = 0;
@@ -114,25 +160,35 @@ export class PasswordManagerSwitch {
         this.active = true;
     }
 
-    /** The enabled password managers, for the buttons in Large spacing. */
+    /** [password-manager:targets]
+     * Everything that can be started from the panel: the enabled password
+     * managers, then the enabled custom add-ins. For the shortcut and the
+     * buttons in Large spacing.
+     * See docs/password-managers.md#password-manager-settings */
     enabledProviders() {
-        return enabledProviders(this._settings.get_strv('password-managers'));
+        return [
+            ...enabledProviders(this._settings.get_strv('password-managers')),
+            ...this._customAddins?.enabledAddinTargets(this._settings.get_strv('custom-addins')) ?? [],
+        ];
     }
 
-    /** Whether the provider's app is running; for the buttons' indicator. */
+    /** Whether the target's app is running, for the buttons' indicator;
+     * null (unknown, no indicator) for an add-in without a process name. */
     isRunning(provider) {
+        if (!provider.processName)
+            return Promise.resolve(null);
         return isRunning(provider, this._cancellable);
     }
 
-    /** Opens the provider's search window where the panel is, as the second
-     * press of the shortcut does; used by the buttons in Large spacing. */
+    /** Starts the target where the panel is, as the second press of the
+     * shortcut does; used by the buttons in Large spacing. */
     open(provider) {
-        this._switchTo(provider).catch(error => console.warn(`Password manager: ${error.message}`));
+        this._switchTo(provider).catch(error => console.warn(`${provider.name}: ${error.message}`));
     }
 
     _onShortcut() {
         const {action, provider} = shortcutAction(this._settings.get_string('shortcut-password-manager'),
-            this._settings.get_strv('password-managers'), this._menu.isOpen);
+            this.enabledProviders(), this._menu.isOpen);
         if (action === 'switch')
             this.open(provider);
         else
@@ -141,8 +197,9 @@ export class PasswordManagerSwitch {
 
     /** [password-manager:switch]
      * Notes where the pointer and the visible panel are, closes the panel,
-     * checks that the provider is installed and running, then opens its
-     * search window and waits for it.
+     * checks that the target can be started, then starts it and, if it opens
+     * a window, waits for that window. A custom add-in that runs a command
+     * can ask for the panel to stay open.
      * See docs/password-managers.md#password-manager-switch */
     async _switchTo(provider) {
         const [x, y] = global.get_pointer();
@@ -153,24 +210,83 @@ export class PasswordManagerSwitch {
             panel = {x: px, y: py, width, height};
         }
         const anchor = panelAnchor({x, y}, panel);
-        this._menu.close();
+        const addin = provider.custom ? provider.addin : null;
+        if (!(addin?.keepOpen && addin.type === 'command'))
+            this._menu.close();
 
-        const status = await availability(provider, this._cancellable);
+        const label = `${provider.name} ${provider.windowName}`.trim();
+        const status = addin
+            ? this._customAddins.addinAvailability(addin)
+            : await availability(provider, this._cancellable);
         if (this._cancellable.is_cancelled())
             return;
         if (!status.available) {
-            Main.notify(`${provider.name} ${provider.windowName} is not available`, status.reason);
+            Main.notify(`${label} is not available`, status.reason);
             return;
         }
-        this._placeNextWindow(provider, anchor);
-        Gio.Subprocess.new(status.command, Gio.SubprocessFlags.NONE);
+
+        // [window-placement:wait] Built-in targets are recognised by their
+        // window class, custom add-ins by what the user entered; an add-in
+        // without a window entry opens none, so nothing is waited for.
+        // See docs/custom-addins.md#window-placement-wait
+        if (!addin)
+            this._placeNextWindow(info => isProviderWindow(provider, info.wmClass), anchor, {round: true});
+        else if (addin.window)
+            this._placeNextWindow(provider.matchesWindow, anchor, {round: false});
+
+        if (status.keys) {
+            this._pressShortcut(status.keys, label);
+            return;
+        }
+        try {
+            Gio.Subprocess.new(status.command ?? status.argv, Gio.SubprocessFlags.NONE);
+        } catch (error) {
+            this._stopWaiting();
+            Main.notify(`${label} could not be started`, error.message);
+        }
     }
 
-    /** Moves the next window of the provider that appears to its place at
-     * the anchor, and keeps it there briefly in case the app moves it itself.
-     * A window has no class yet when it is created, so each new window is
-     * checked when it is shown. */
-    _placeNextWindow(provider, anchor) {
+    /** [custom-addins:press]
+     * Presses a keyboard shortcut through a virtual keyboard, the way GNOME's
+     * on-screen keyboard and the original's paste do: after a short delay,
+     * so that the closing panel no longer holds the keyboard, and with the
+     * keys slightly apart. GNOME Shell and the focused app receive it like a
+     * shortcut pressed by hand.
+     * See docs/custom-addins.md#custom-addins-shortcut */
+    _pressShortcut(keys, label) {
+        const {steps, unknown} = shortcutSteps(keys, name => Clutter[`KEY_${name}`]);
+        if (!steps) {
+            Main.notify(`${label}: unknown key`, `"${unknown}" is not the name of a key.`);
+            return;
+        }
+        if (!this._virtualKeyboard) {
+            const backend = global.stage.context?.get_backend
+                ? global.stage.context.get_backend()
+                : Clutter.get_default_backend();
+            this._virtualKeyboard = backend.get_default_seat()
+                .create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+        }
+        steps.forEach(([keyval, pressed], index) => {
+            const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT,
+                SHORTCUT_DELAY_MS + index * SHORTCUT_KEY_STAGGER_MS, () => {
+                    this._keyTimeoutIds.delete(id);
+                    this._virtualKeyboard?.notify_keyval(Clutter.get_current_event_time() * 1000, keyval,
+                        pressed ? Clutter.KeyState.PRESSED : Clutter.KeyState.RELEASED);
+                    return GLib.SOURCE_REMOVE;
+                });
+            this._keyTimeoutIds.add(id);
+        });
+    }
+
+    /** [window-placement:place]
+     * Moves the next window that matches to its place at the anchor, and
+     * keeps it there briefly in case the app moves it itself. matches gets a
+     * window's info (see windowInfo) and says whether it is the one. A
+     * window has no class yet when it is created, so each new window is
+     * checked when it is shown. Only windows GNOME manages can be placed:
+     * not menus or panels another extension draws inside GNOME Shell.
+     * See docs/custom-addins.md#window-placement-place */
+    _placeNextWindow(matches, anchor, {round}) {
         this._stopWaiting();
         // [password-manager:pending-windows] Windows created while waiting
         // that were not shown yet; their 'shown' handlers are disconnected
@@ -181,12 +297,13 @@ export class PasswordManagerSwitch {
             const shownId = window.connect('shown', () => {
                 window.disconnect(shownId);
                 this._pendingShown?.delete(window);
-                if (!this._windowCreatedId || !isProviderWindow(provider, window.get_wm_class()))
+                if (!this._windowCreatedId || !matches(windowInfo(window)))
                     return;
                 this._stopWaiting();
                 this._keepInPlace(window, anchor);
-                // Rounded corners are part of Large spacing.
-                if (this._settings.get_boolean('large-spacing')) {
+                // Rounded corners are part of Large spacing, for the built-in
+                // targets' windows.
+                if (round && this._settings.get_boolean('large-spacing')) {
                     try {
                         if (!this._cornerRounder.round(window))
                             console.warn('Password manager: this GNOME Shell has no shader API for rounded corners');
@@ -265,6 +382,10 @@ export class PasswordManagerSwitch {
         this._cancellable.cancel();
         this._stopWaiting();
         this._stopKeeping?.();
+        for (const id of this._keyTimeoutIds)
+            GLib.source_remove(id);
+        this._keyTimeoutIds.clear();
+        this._virtualKeyboard = null;
         this._cornerRounder.destroy();
         this._menu = null;
         this._settings = null;

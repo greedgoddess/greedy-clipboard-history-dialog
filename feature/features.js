@@ -7,5 +7,6 @@
  *   passwordManagers  ./install.sh --with-password-managers  (docs/password-managers.md)
  *   largeSpacing      ./install.sh --with-large-spacing      (docs/large-spacing.md)
  *   gestures          ./install.sh --with-gestures           (docs/gestures.md)
+ *   customAddins      ./install.sh --with-custom-addins      (docs/custom-addins.md)
  */
-export const FEATURES = {passwordManagers: false, largeSpacing: false, gestures: false};
+export const FEATURES = {passwordManagers: false, largeSpacing: false, gestures: false, customAddins: false};
