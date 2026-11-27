@@ -314,10 +314,27 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
             subtitle: 'Writes what the add-ins read, show and run to the system log, to find out why one misbehaves.',
         });
         settings.bind('addin-diagnostics', diagnosticsRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+        // [custom-addins:transfer-preference] Import add-ins from a file, or
+        // export all of them; each add-in's row can export just that one.
+        // See docs/custom-addins.md#custom-addins-export
+        const transferRow = new Adw.ActionRow({
+            title: 'Import and export',
+            subtitle: 'Add-ins as a file, to keep or to share. Imported add-ins start switched off.',
+        });
+        const toast = message => group.get_root()?.add_toast?.(new Adw.Toast({title: message}));
+        const iconDir = addins.iconStoreDir(this.metadata.uuid);
+        const exportToFile = (list, name) => this._saveTextFile(group, name, addins.exportAddins(list),
+            error => toast(error ? `Not exported: ${error}` : `Exported ${list.length === 1 ? 'the add-in' : `${list.length} add-ins`}`));
+        const importButton = new Gtk.Button({label: 'Import…', valign: Gtk.Align.CENTER});
+        const exportButton = new Gtk.Button({label: 'Export all…', valign: Gtk.Align.CENTER});
+        transferRow.add_suffix(importButton);
+        transferRow.add_suffix(exportButton);
+        exportButton.connect('clicked', () => exportToFile(load(), 'clipboard-addins.json'));
+
         let rows = [];
         // expandId: the add-in whose row is open again after rebuilding.
         const rebuild = (expandId = null) => {
-            [...rows, identifyRow, diagnosticsRow].forEach(row => row.get_parent() && group.remove(row));
+            [...rows, transferRow, identifyRow, diagnosticsRow].forEach(row => row.get_parent() && group.remove(row));
             rows = load().map(addin => {
                 const row = this._addinRow(addins, addin, change, {
                     remove: () => {
@@ -325,12 +342,44 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
                         rebuild();
                     },
                     reopen: () => rebuild(addin.id),
+                    // [custom-addins:icon-picker] Choose an icon file; it is
+                    // copied into this extension's configuration folder.
+                    // See docs/custom-addins.md#custom-addins-icon-store
+                    pickIcon: done => this._openIconFile(group, (name, bytes, error) => {
+                        const path = error ? null : addins.storeIcon(iconDir, name, bytes);
+                        if (path)
+                            done(path);
+                        else
+                            toast(`Icon not used: ${error ?? 'it must be an SVG or PNG file of at most 512 KB.'}`);
+                    }),
+                    exportOne: () => {
+                        const current = load().find(other => other.id === addin.id);
+                        const fileName = `${current.name.replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '') || 'addin'}.json`;
+                        exportToFile([current], fileName);
+                    },
                 });
                 row.expanded = addin.id === expandId;
                 return row;
             });
-            [...rows, identifyRow, diagnosticsRow].forEach(row => group.add(row));
+            [...rows, transferRow, identifyRow, diagnosticsRow].forEach(row => group.add(row));
+            exportButton.sensitive = rows.length > 0;
         };
+        importButton.connect('clicked', () => this._openTextFile(group, (text, error) => {
+            if (error) {
+                toast(`Not imported: ${error}`);
+                return;
+            }
+            const list = load();
+            const result = addins.importAddins(text, list, (name, bytes) => addins.storeIcon(iconDir, name, bytes));
+            if (result.error) {
+                toast(`Not imported: ${result.error}`);
+                return;
+            }
+            save([...list, ...result.addins]);
+            rebuild(result.addins[0].id);
+            toast(`Imported ${result.addins.length === 1 ? 'one add-in' : `${result.addins.length} add-ins`}, switched off: ` +
+                'check what they run before switching them on');
+        }));
         addButton.connect('clicked', () => {
             const list = load();
             list.push(addins.newAddin(list));
@@ -345,7 +394,7 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
     }
 
     /** One add-in: its switch, and its fields when expanded. */
-    _addinRow(addins, addin, change, {remove, reopen}) {
+    _addinRow(addins, addin, change, {remove, reopen, exportOne, pickIcon}) {
         const row = new Adw.ExpanderRow({use_markup: false});
         const describe = current => {
             const status = addins.addinAvailability(current);
@@ -390,7 +439,19 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
         keepOpenRow.connect('notify::active', () => set('keepOpen', keepOpenRow.active));
         row.add_row(keepOpenRow);
         entry('Window to place where the panel was: class, app ID or title (empty: none)', 'window');
-        entry('Icon: an icon name or an app ID (optional)', 'icon');
+        // A button in an icon field: choose a file instead of typing a name.
+        const withPicker = (entryRow, apply) => {
+            const button = new Gtk.Button({
+                icon_name: 'document-open-symbolic', valign: Gtk.Align.CENTER,
+                tooltip_text: 'Choose an icon file…', css_classes: ['flat'],
+            });
+            button.connect('clicked', () => pickIcon(path => {
+                entryRow.text = path;
+                apply(path);
+            }));
+            entryRow.add_suffix(button);
+        };
+        withPicker(entry('Icon: an icon name, an app ID, or a file (optional)', 'icon'), path => set('icon', path));
         entry('Process name, to show whether it is running (optional)', 'process');
 
         // [custom-addins:states-preference] The state command and the states
@@ -420,7 +481,10 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
                 reopen();
             });
             matchRow.add_suffix(removeState);
-            stateEntry(`State ${index + 1}: icon`, 'icon');
+            withPicker(stateEntry(`State ${index + 1}: icon`, 'icon'), path => {
+                state.icon = path;
+                saveStates();
+            });
             stateEntry(`State ${index + 1}: command instead of the add-in's (optional)`, 'command');
             const accentRow = new Adw.SwitchRow({
                 title: `State ${index + 1}: icon in the accent colour`,
@@ -458,6 +522,15 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
         });
         showForType();
 
+        const exportRow = new Adw.ActionRow({title: 'Export this add-in'});
+        const exportOneButton = new Gtk.Button({
+            icon_name: 'document-save-symbolic', valign: Gtk.Align.CENTER,
+            tooltip_text: 'Export', css_classes: ['flat'],
+        });
+        exportOneButton.connect('clicked', exportOne);
+        exportRow.add_suffix(exportOneButton);
+        row.add_row(exportRow);
+
         const removeRow = new Adw.ActionRow({title: 'Remove this add-in'});
         const removeButton = new Gtk.Button({
             icon_name: 'user-trash-symbolic', valign: Gtk.Align.CENTER,
@@ -469,6 +542,78 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
 
         describe(addin);
         return row;
+    }
+
+    /** Asks where to save, then writes the text there; done(error) gets a
+     * message if it did not work, nothing if it did or was cancelled. */
+    _saveTextFile(widget, name, text, done) {
+        const dialog = new Gtk.FileDialog({title: 'Export add-ins', initial_name: name});
+        dialog.save(widget.get_root(), null, (_dialog, result) => {
+            let file;
+            try {
+                file = dialog.save_finish(result);
+            } catch {
+                return;    // Cancelled
+            }
+            try {
+                file.replace_contents(new TextEncoder().encode(text), null, false,
+                    Gio.FileCreateFlags.REPLACE_DESTINATION, null);
+                done(null);
+            } catch (error) {
+                done(error.message);
+            }
+        });
+    }
+
+    /** Asks for an icon file and reads it; done(name, bytes, error). */
+    _openIconFile(widget, done) {
+        const filter = new Gtk.FileFilter({name: 'Icons (SVG, PNG)'});
+        filter.add_pattern('*.svg');
+        filter.add_pattern('*.png');
+        const filters = new Gio.ListStore({item_type: Gtk.FileFilter});
+        filters.append(filter);
+        const dialog = new Gtk.FileDialog({title: 'Choose an icon', filters});
+        dialog.open(widget.get_root(), null, (_dialog, result) => {
+            let file;
+            try {
+                file = dialog.open_finish(result);
+            } catch {
+                return;    // Cancelled
+            }
+            try {
+                const [, contents] = file.load_contents(null);
+                done(file.get_basename(), contents, null);
+            } catch (error) {
+                done(null, null, error.message);
+            }
+        });
+    }
+
+    /** Asks for a file and reads it as text; done(text, error). Files larger
+     * than 1 MB are refused: an export is a few kilobytes. */
+    _openTextFile(widget, done) {
+        const filter = new Gtk.FileFilter({name: 'Add-in exports (JSON)'});
+        filter.add_pattern('*.json');
+        const filters = new Gio.ListStore({item_type: Gtk.FileFilter});
+        filters.append(filter);
+        const dialog = new Gtk.FileDialog({title: 'Import add-ins', filters});
+        dialog.open(widget.get_root(), null, (_dialog, result) => {
+            let file;
+            try {
+                file = dialog.open_finish(result);
+            } catch {
+                return;    // Cancelled
+            }
+            try {
+                const [, contents] = file.load_contents(null);
+                if (contents.length > 1024 * 1024)
+                    done(null, 'the file is too large to be an add-in export.');
+                else
+                    done(new TextDecoder().decode(contents), null);
+            } catch (error) {
+                done(null, error.message);
+            }
+        });
     }
 
     /** [window-identifier:preference]

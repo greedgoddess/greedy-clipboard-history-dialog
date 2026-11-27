@@ -164,8 +164,20 @@ const STUBS = {
                 return [true, argv];
             },
             mkdir_with_parents: () => 0,
-            file_set_contents: (path, text) => { globalThis.__fs[path] = String(text); return true; },
-            file_get_contents: path => [true, new TextEncoder().encode(globalThis.__fs[path])],
+            // Text stays text, bytes stay bytes; a missing file throws, as in GLib.
+            file_set_contents: (path, contents) => {
+                globalThis.__fs[path] = typeof contents === 'string' ? contents : Uint8Array.from(contents);
+                return true;
+            },
+            file_get_contents: path => {
+                if (!(path in globalThis.__fs))
+                    throw new Error('No such file or directory');
+                const contents = globalThis.__fs[path];
+                return [true, typeof contents === 'string' ? new TextEncoder().encode(contents) : contents];
+            },
+            base64_encode: bytes => Buffer.from(bytes).toString('base64'),
+            base64_decode: text => Uint8Array.from(Buffer.from(text, 'base64')),
+            get_user_config_dir: () => '/home/user/.config',
             unlink: path => { delete globalThis.__fs[path]; return 0; },
             get_user_data_dir: () => '/home/user/.local/share',
             get_user_cache_dir: () => '/home/user/.cache',

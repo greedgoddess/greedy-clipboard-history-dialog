@@ -18,6 +18,11 @@ on is listed in the README under "Tested releases".
   notification, once until it works again, and never holds the panel up.
   Icons can also be files, for example another extension's own icons, and
   a state can show its icon in the system's accent colour.
+- Icons can be chosen with a file chooser; the file is copied into this
+  extension's configuration folder (removed by `./uninstall.sh --purge`).
+- Add-ins can be exported to a file and imported from one, all or one at a
+  time, including their icon files. Imported add-ins start switched off,
+  and the export does not carry the user's name.
 - Window placement works for any target: the window an add-in opens is
   placed where the panel was, recognised by part of its class, app ID or
   title. **Identify a window** in the preferences lists the windows that

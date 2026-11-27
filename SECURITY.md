@@ -17,7 +17,9 @@ are listed in
 The optional custom add-ins run commands and press keyboard shortcuts that
 you define in the preferences, with your own rights and without a shell; see
 docs/custom-addins.md. The window identifier notes window titles only while
-you ask it to, for 30 seconds.
+you ask it to, for 30 seconds. Importing add-ins from a file never switches
+them on, and writes the icons it contains only into this extension's own
+configuration folder, as SVG or PNG files under plain names.
 
 Relevant here in particular:
 

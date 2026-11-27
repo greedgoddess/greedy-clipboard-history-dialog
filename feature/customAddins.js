@@ -80,6 +80,168 @@ export function newAddin(existing) {
     return parseAddins([JSON.stringify({id: `${ADDIN_ID_PREFIX}${number}`, name: `Add-in ${number}`})])[0];
 }
 
+export const EXPORT_FORMAT = 'greedy-clipboard-history-dialog custom add-ins';
+export const EXPORT_VERSION = 1;
+const MAX_IMPORT = 50;
+
+export const ICON_MAX_BYTES = 512 * 1024;
+const ICON_EXTENSIONS = /\.(svg|png)$/i;
+const EMBEDDED = 'embedded:';
+const MAX_EMBEDDED_ICONS = 100;
+
+const isPath = text => /^(~\/|\/)/.test(text ?? '');
+const expandHome = path => (path.startsWith('~/') ? `${GLib.get_home_dir()}${path.slice(1)}` : path);
+const collapseHome = (path, homeDir = GLib.get_home_dir()) =>
+    (homeDir && path.startsWith(`${homeDir}/`) ? `~${path.slice(homeDir.length)}` : path);
+
+/** [custom-addins:icon-store]
+ * Where icons chosen in the preferences are kept: a folder of this
+ * extension in the user's configuration folder, next to its other settings
+ * and independent of where the original file was.
+ * See docs/custom-addins.md#custom-addins-icon-store */
+export function iconStoreDir(uuid) {
+    return GLib.build_filenamev([GLib.get_user_config_dir(), uuid, 'icons']);
+}
+
+/** A safe file name for a stored icon, or null if it is not an icon file:
+ * only the name itself (no folders), plain characters, .svg or .png. */
+export function iconFileName(name) {
+    const base = String(name ?? '').split('/').pop().replace(/[^\w.-]+/g, '-').replace(/-{2,}/g, '-')
+        .replace(/^[.-]+/, '');
+    return ICON_EXTENSIONS.test(base) ? base : null;
+}
+
+/** Puts an icon into the store and returns its path there (with ~/), or
+ * null if it is not an icon file, is empty or is larger than ICON_MAX_BYTES.
+ * The same icon stored again is kept once; another icon of the same name
+ * gets a number. bytes is a Uint8Array. */
+export function storeIcon(dir, name, bytes) {
+    const fileName = iconFileName(name);
+    if (!fileName || !bytes?.length || bytes.length > ICON_MAX_BYTES)
+        return null;
+    GLib.mkdir_with_parents(dir, 0o700);
+    const dot = fileName.lastIndexOf('.');
+    for (let number = 1; number <= 1000; number++) {
+        const candidate = number === 1 ? fileName : `${fileName.slice(0, dot)}-${number}${fileName.slice(dot)}`;
+        const path = GLib.build_filenamev([dir, candidate]);
+        if (!GLib.file_test(path, GLib.FileTest.EXISTS)) {
+            GLib.file_set_contents(path, bytes);
+            return collapseHome(path);
+        }
+        const [, existing] = GLib.file_get_contents(path);
+        if (existing.length === bytes.length && existing.every((byte, i) => byte === bytes[i]))
+            return collapseHome(path);
+    }
+    return null;
+}
+
+/** An icon file's contents, or null if the path is not a readable icon file
+ * of at most ICON_MAX_BYTES. */
+export function readIconFile(path) {
+    if (!isPath(path) || !ICON_EXTENSIONS.test(path))
+        return null;
+    try {
+        const [, contents] = GLib.file_get_contents(expandHome(path));
+        return contents.length > 0 && contents.length <= ICON_MAX_BYTES ? contents : null;
+    } catch {
+        return null;
+    }
+}
+
+/** [custom-addins:export]
+ * Add-ins as the text of an export file: a JSON object naming the format and
+ * its version, and the add-ins without their IDs and switch (both belong to
+ * the installation, not to the add-in). Icons that are files are included in
+ * the file itself, so an export is complete on its own; an icon file that
+ * cannot be read keeps its path, written with ~/ inside the home folder, so
+ * that the file does not carry the user's name.
+ * See docs/custom-addins.md#custom-addins-export */
+export function exportAddins(addins, {homeDir = GLib.get_home_dir(), readIcon = readIconFile} = {}) {
+    const icons = {};
+    const names = new Map();    // icon path -> its name in the file
+    const portable = value => {
+        if (!isPath(value))
+            return value;
+        if (!names.has(value)) {
+            const bytes = Object.keys(icons).length < MAX_EMBEDDED_ICONS ? readIcon(value) : null;
+            let name = bytes ? iconFileName(value) : null;
+            if (name) {
+                const dot = name.lastIndexOf('.');
+                for (let number = 2; name in icons; number++)
+                    name = `${iconFileName(value).slice(0, dot)}-${number}${iconFileName(value).slice(dot)}`;
+                icons[name] = GLib.base64_encode(bytes);
+            }
+            names.set(value, name);
+        }
+        const name = names.get(value);
+        return name ? `${EMBEDDED}${name}` : collapseHome(value, homeDir);
+    };
+    return `${JSON.stringify({
+        format: EXPORT_FORMAT,
+        version: EXPORT_VERSION,
+        addins: addins.map(({id: _id, enabled: _enabled, ...addin}) => ({
+            ...addin,
+            icon: portable(addin.icon),
+            states: addin.states.map(state => ({...state, icon: portable(state.icon)})),
+        })),
+        icons,
+    }, null, 2)}\n`;
+}
+
+/** [custom-addins:import]
+ * The add-ins in an export file's text, ready to be added to the existing
+ * ones: each read like a stored entry (same types and defaults), given a
+ * free ID, and switched off, so that a command from a file never runs
+ * before it was looked at. Icons included in the file are handed to
+ * storeIcon(name, bytes), which returns where it put them (or null: then
+ * the add-in has no icon). Returns {addins} or {error}.
+ * See docs/custom-addins.md#custom-addins-import */
+export function importAddins(text, existing, storeIconFile = null) {
+    let data;
+    try {
+        data = JSON.parse(text);
+    } catch {
+        return {error: 'The file is not an add-in export (it is not JSON).'};
+    }
+    if (data?.format !== EXPORT_FORMAT || !Array.isArray(data.addins))
+        return {error: 'The file is not an add-in export.'};
+    if (!(data.version <= EXPORT_VERSION))
+        return {error: 'The file was written by a newer version of this extension.'};
+    const embedded = data.icons && typeof data.icons === 'object' ? data.icons : {};
+    const stored = new Map();    // name in the file -> where it was stored
+    const icon = value => {
+        if (typeof value !== 'string' || !value.startsWith(EMBEDDED))
+            return value;
+        const name = value.slice(EMBEDDED.length);
+        if (!stored.has(name)) {
+            let path = null;
+            if (stored.size < MAX_EMBEDDED_ICONS && typeof embedded[name] === 'string' && storeIconFile) {
+                try {
+                    path = storeIconFile(name, GLib.base64_decode(embedded[name]));
+                } catch {
+                    path = null;
+                }
+            }
+            stored.set(name, path ?? '');
+        }
+        return stored.get(name);
+    };
+    const all = [...existing];
+    const imported = [];
+    for (const raw of data.addins.slice(0, MAX_IMPORT)) {
+        if (!raw || typeof raw !== 'object')
+            continue;
+        const {id} = newAddin(all);
+        const states = Array.isArray(raw.states)
+            ? raw.states.map(state => (state && typeof state === 'object' ? {...state, icon: icon(state.icon)} : state))
+            : raw.states;
+        const [addin] = parseAddins([JSON.stringify({...raw, icon: icon(raw.icon), states, id, enabled: false})]);
+        all.push(addin);
+        imported.push(addin);
+    }
+    return imported.length ? {addins: imported} : {error: 'The file contains no add-ins.'};
+}
+
 const MODIFIERS = {
     control: 'Control_L', ctrl: 'Control_L', primary: 'Control_L',
     shift: 'Shift_L',

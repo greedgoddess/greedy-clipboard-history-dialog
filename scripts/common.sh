@@ -21,6 +21,8 @@ INSTALL_DIR="$EXTENSIONS_DIR/$UUID"
 LEGACY_INSTALL_DIR="$EXTENSIONS_DIR/$LEGACY_UUID"
 
 HISTORY_DIR="$CACHE_HOME/$UUID"
+# Files this extension keeps with its settings: icons chosen for custom add-ins.
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/$UUID"
 BUILT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/build/$UUID"
 LEGACY_HISTORY_DIR="$CACHE_HOME/$LEGACY_UUID"
 

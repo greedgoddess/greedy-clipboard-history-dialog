@@ -6,7 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const {parseAddins, serializeAddins, newAddin, parseShortcut, commandArgv, windowMatches, addinAvailability,
-    asTarget, enabledAddinTargets, matchState, hasStates, MAX_STATES} = await import('../../feature/customAddins.js');
+    asTarget, enabledAddinTargets, matchState, hasStates, MAX_STATES, exportAddins, importAddins, EXPORT_FORMAT,
+    storeIcon, readIconFile, iconFileName, iconStoreDir, ICON_MAX_BYTES} = await import('../../feature/customAddins.js');
 const {shortcutAction, shortcutSteps, windowInfo} = await import('../../feature/passwordManagerSwitch.js');
 const {addIdentified} = await import('../../feature/windowIdentifier.js');
 
@@ -162,4 +163,130 @@ test("states: a state's own command runs instead of the add-in's", () => {
     assert.deepEqual(addinAvailability(addin, {match: 'x', icon: 'i', command: ''}).argv, ['toggle']);
     const shortcut = {...addin, type: 'shortcut', shortcut: '<Super>n'};
     assert.deepEqual(addinAvailability(shortcut, ancStates[1]).argv, ['earport-set', 'anc'], 'also for a shortcut add-in');
+});
+
+const mine = () => parseAddins([
+    entry({name: 'Noise control', enabled: true, command: 'earport-set anc', keepOpen: true, process: 'earport-daemon',
+        icon: '/home/user/.local/share/icons/anc-on-symbolic.svg', stateCommand: 'earport-get mode',
+        states: [{match: "'anc'", icon: '/home/user/.local/share/icons/anc-on-symbolic.svg', command: 'earport-set off', accent: true},
+            {match: "'off'", icon: '/usr/share/icons/x-symbolic.svg', command: 'earport-set anc'}]}),
+    JSON.stringify({id: 'custom-2', name: 'Calculator', enabled: true, command: 'gnome-calculator', window: 'calculator'}),
+]);
+
+test('export: a named format, without IDs and switches, and without the home folder in icon paths', () => {
+    globalThis.__fs = {};    // No icon file can be read: paths are kept
+    const text = exportAddins(mine(), {homeDir: '/home/user'});
+    const data = JSON.parse(text);
+    assert.equal(data.format, EXPORT_FORMAT);
+    assert.equal(data.version, 1);
+    assert.equal(data.addins.length, 2);
+    assert.ok(!('id' in data.addins[0]) && !('enabled' in data.addins[0]));
+    assert.equal(data.addins[0].icon, '~/.local/share/icons/anc-on-symbolic.svg');
+    assert.equal(data.addins[0].states[0].icon, '~/.local/share/icons/anc-on-symbolic.svg');
+    assert.equal(data.addins[0].states[1].icon, '/usr/share/icons/x-symbolic.svg', 'paths outside the home folder stay');
+    assert.ok(!text.includes('/home/user'), 'the user name is not in the file');
+});
+
+test('import: what was exported comes back unchanged, with free IDs and switched off', () => {
+    const original = mine();
+    globalThis.__fs = {};
+    const {addins, error} = importAddins(exportAddins(original, {homeDir: '/home/user'}), original);
+    assert.equal(error, undefined);
+    assert.deepEqual(addins.map(a => a.id), ['custom-3', 'custom-4']);
+    assert.deepEqual(addins.map(a => a.enabled), [false, false], 'nothing from a file runs before it was looked at');
+    const portable = text => text.replace('/home/user', '~');
+    const strip = ({id, enabled, ...rest}) => rest;
+    assert.deepEqual(strip(addins[0]), {...strip(original[0]), icon: portable(original[0].icon),
+        states: original[0].states.map(s => ({...s, icon: portable(s.icon)}))});
+    assert.deepEqual(strip(addins[1]), strip(original[1]));
+    assert.deepEqual(importAddins(exportAddins(original), []).addins.map(a => a.id), ['custom-1', 'custom-2']);
+});
+
+test('import: a file cannot switch itself on, choose its ID, or bring in other types', () => {
+    const file = JSON.stringify({format: EXPORT_FORMAT, version: 1, addins: [
+        {id: '1password', enabled: true, name: 'Sneaky', command: 'rm -rf x', keepOpen: 'yes', states: 'none', type: 'other'},
+        'text', null, 7]});
+    const {addins} = importAddins(file, []);
+    assert.equal(addins.length, 1);
+    assert.deepEqual([addins[0].id, addins[0].enabled, addins[0].type, addins[0].keepOpen, addins[0].states],
+        ['custom-1', false, 'command', false, []]);
+});
+
+test('import: other files are refused with a reason', () => {
+    assert.match(importAddins('not json', []).error, /not JSON/);
+    assert.match(importAddins('{"addins": []}', []).error, /not an add-in export/);
+    assert.match(importAddins(JSON.stringify({format: EXPORT_FORMAT, version: 1, addins: 'x'}), []).error, /not an add-in export/);
+    assert.match(importAddins(JSON.stringify({format: EXPORT_FORMAT, version: 99, addins: [{}]}), []).error, /newer version/);
+    assert.match(importAddins(JSON.stringify({format: EXPORT_FORMAT, version: 1, addins: []}), []).error, /no add-ins/);
+    const many = JSON.stringify({format: EXPORT_FORMAT, version: 1, addins: Array(80).fill({name: 'x'})});
+    assert.equal(importAddins(many, []).addins.length, 50, 'at most fifty at once');
+});
+
+const STORE = '/home/user/.config/greedy-clipboard-history-dialog@greedgoddess/icons';
+const svg = text => new TextEncoder().encode(`<svg>${text}</svg>`);
+
+test('icon store: in the configuration folder; a safe name, SVG or PNG only, not too large', () => {
+    assert.equal(iconStoreDir('greedy-clipboard-history-dialog@greedgoddess'), STORE);
+    assert.equal(iconFileName('/some/where/My Icon (1)-symbolic.svg'), 'My-Icon-1-symbolic.svg');
+    assert.equal(iconFileName('../../.bashrc'), null);
+    assert.equal(iconFileName('..hidden.png'), 'hidden.png');
+    assert.equal(iconFileName('script.sh'), null);
+    globalThis.__fs = {};
+    assert.equal(storeIcon(STORE, 'on-symbolic.svg', svg('on')), `~/.config/greedy-clipboard-history-dialog@greedgoddess/icons/on-symbolic.svg`);
+    assert.equal(storeIcon(STORE, '../../evil.svg', svg('x')), `~/.config/greedy-clipboard-history-dialog@greedgoddess/icons/evil.svg`, 'never outside the store');
+    assert.equal(storeIcon(STORE, 'notes.txt', svg('x')), null);
+    assert.equal(storeIcon(STORE, 'empty.svg', new Uint8Array()), null);
+    assert.equal(storeIcon(STORE, 'huge.png', new Uint8Array(ICON_MAX_BYTES + 1)), null);
+    assert.deepEqual(Object.keys(globalThis.__fs).sort(), [`${STORE}/evil.svg`, `${STORE}/on-symbolic.svg`]);
+});
+
+test('icon store: the same icon is kept once; another icon of the same name gets a number', () => {
+    globalThis.__fs = {};
+    const first = storeIcon(STORE, 'on-symbolic.svg', svg('on'));
+    assert.equal(storeIcon(STORE, 'on-symbolic.svg', svg('on')), first);
+    assert.equal(storeIcon(STORE, 'on-symbolic.svg', svg('different')), first.replace('on-symbolic.svg', 'on-symbolic-2.svg'));
+    assert.equal(Object.keys(globalThis.__fs).length, 2);
+    assert.deepEqual(readIconFile(first), svg('on'), 'read back through ~/');
+    assert.equal(readIconFile('audio-headphones-symbolic'), null, 'an icon name is not a file');
+    assert.equal(readIconFile('/home/user/missing.svg'), null);
+});
+
+test('export and import with icon files: the icons travel inside the file and land in the store', () => {
+    const iconOn = '/home/user/Pictures/on-symbolic.svg';
+    const iconOff = '/home/user/Pictures/off-symbolic.svg';
+    const other = '/home/user/Downloads/on-symbolic.svg';    // Same name, different picture
+    globalThis.__fs = {[iconOn]: svg('on'), [iconOff]: svg('off'), [other]: svg('other')};
+    const addins = parseAddins([entry({name: 'Noise control', icon: iconOn,
+        states: [{match: 'anc', icon: iconOn, accent: true}, {match: 'off', icon: iconOff}, {match: 'x', icon: other},
+            {match: 'y', icon: 'audio-headphones-symbolic'}, {match: 'z', icon: '/home/user/gone.svg'}]})]);
+    const text = exportAddins(addins, {homeDir: '/home/user'});
+    const data = JSON.parse(text);
+    assert.deepEqual(Object.keys(data.icons).sort(), ['off-symbolic.svg', 'on-symbolic-2.svg', 'on-symbolic.svg']);
+    assert.deepEqual(data.addins[0].states.map(s => s.icon), ['embedded:on-symbolic.svg', 'embedded:off-symbolic.svg',
+        'embedded:on-symbolic-2.svg', 'audio-headphones-symbolic', '~/gone.svg']);
+    assert.ok(!text.includes('/home/user'));
+
+    // On another machine: nothing there yet.
+    globalThis.__fs = {};
+    const {addins: imported} = importAddins(text, [], (name, bytes) => storeIcon(STORE, name, bytes));
+    const stored = name => `~/.config/greedy-clipboard-history-dialog@greedgoddess/icons/${name}`;
+    assert.equal(imported[0].icon, stored('on-symbolic.svg'));
+    assert.deepEqual(imported[0].states.map(s => s.icon), [stored('on-symbolic.svg'), stored('off-symbolic.svg'),
+        stored('on-symbolic-2.svg'), 'audio-headphones-symbolic', '~/gone.svg']);
+    assert.equal(imported[0].states[0].accent, true);
+    assert.deepEqual(globalThis.__fs[`${STORE}/off-symbolic.svg`], svg('off'), 'the picture itself arrived');
+    assert.equal(Object.keys(globalThis.__fs).length, 3);
+});
+
+test('import: icons in a file cannot leave the store or bring in other file types', () => {
+    globalThis.__fs = {};
+    const file = JSON.stringify({format: EXPORT_FORMAT, version: 1,
+        icons: {'../../.bashrc': 'eA==', 'tool.sh': 'eA==', 'ok.svg': 'PHN2Zy8+', 'broken.svg': 7},
+        addins: [{name: 'A', icon: 'embedded:../../.bashrc', states: [{match: 'a', icon: 'embedded:tool.sh'},
+            {match: 'b', icon: 'embedded:ok.svg'}, {match: 'c', icon: 'embedded:broken.svg'}, {match: 'd', icon: 'embedded:missing.svg'}]}]});
+    const {addins} = importAddins(file, [], (name, bytes) => storeIcon(STORE, name, bytes));
+    assert.equal(addins[0].icon, '', 'not an icon file: no icon');
+    assert.deepEqual(addins[0].states.map(s => s.icon), ['', '~/.config/greedy-clipboard-history-dialog@greedgoddess/icons/ok.svg', '', '']);
+    assert.deepEqual(Object.keys(globalThis.__fs), [`${STORE}/ok.svg`]);
+    assert.equal(importAddins(file, []).addins[0].states[1].icon, '', 'without a store, embedded icons are dropped');
 });

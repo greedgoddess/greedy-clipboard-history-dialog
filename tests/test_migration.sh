@@ -70,8 +70,11 @@ check "uninstall removes the extension" '[[ ! -d "$EXT_DIR" ]]'
 check "uninstall keeps this project's history and settings" '[[ -f "$HISTORY/history.json" && $(setting "$NEW_PATH" cursor-follow) == true ]]'
 
 run "$REPO/install.sh" --yes
+mkdir -p "$XDG_CONFIG_HOME/$UUID/icons" && echo icon > "$XDG_CONFIG_HOME/$UUID/icons/mine-symbolic.svg"
+mkdir -p "$XDG_CONFIG_HOME/$LEGACY_UUID" && echo other > "$XDG_CONFIG_HOME/$LEGACY_UUID/kept"
 run "$REPO/uninstall.sh" --purge --yes
 check "purge deletes this project's history and settings" '[[ ! -e "$HISTORY" && -z $(setting "$NEW_PATH" cursor-follow) ]]'
+check "purge deletes the icons stored for custom add-ins, and nothing else in the configuration folder" '[[ ! -e "$XDG_CONFIG_HOME/$UUID" && -f "$XDG_CONFIG_HOME/$LEGACY_UUID/kept" ]]'
 check "purge never touches the original's history" '[[ -f "$LEGACY_HISTORY/history.json" ]]'
 check "purge never touches the original's settings" '[[ $(setting "$OLD_PATH" max-history-size) == 80 ]]'
 check "purge never touches the original extension" 'grep -qx original "$LEGACY_EXT_DIR/extension.js"'

@@ -33,7 +33,7 @@ field is saved when you press Enter or its check mark.
 | Keyboard shortcut | `<Super><Shift>n` or `Super+Shift+N` (see [shortcut](#custom-addins-shortcut)). |
 | Keep the panel open | For a command that opens no window: the panel stays. |
 | Window to place | Part of the window's class, app ID or title; `*` for any window; empty if the add-in opens no window. Use [Identify a window](#window-identifier-listen) to find it. |
-| Icon | An icon name from the icon theme (for example `audio-headphones-symbolic`), an app ID (for example `org.gnome.Calculator`), or an icon file (a path starting with `/` or `~/`), for the button in Large spacing. |
+| Icon | An icon name from the icon theme (for example `audio-headphones-symbolic`), an app ID (for example `org.gnome.Calculator`), or an icon file, for the button in Large spacing. The button in the field chooses a file (see [icon files](#custom-addins-icon-store)). |
 | Process name | If given, the button is greyed out with a red dot while no process of that name runs. |
 | State command | Optional. A command whose output tells which state the add-in is in (see [states](#custom-addins-states)). |
 | States | Each: the text the output must contain, the icon to show then, optionally a command to run in that state instead of the add-in's, and whether the icon is shown in the system's accent colour. |
@@ -212,6 +212,57 @@ for is triggered; one that nothing listens for reaches the focused app as
 typed keys. An unknown key name is reported in a notification, and nothing
 is pressed.
 
+<a id="custom-addins-icon-store"></a>
+<a id="custom-addins-icon-picker"></a>
+## `custom-addins:icon-store`, `custom-addins:icon-picker`
+
+Every icon field (the add-in's and each state's) has a button that opens a
+file chooser for an SVG or PNG file of at most 512 KB. The chosen file is
+copied into this extension's own folder,
+`~/.config/greedy-clipboard-history-dialog@greedgoddess/icons/`, and the
+field is set to the copy. The add-in then no longer depends on where the
+original was, for example another extension's folder that an update may
+change. A file whose name ends in `-symbolic.svg` takes the theme's colour
+and can be shown in the accent colour.
+
+`storeIcon()` only ever writes inside that folder, under a plain file name:
+the same icon stored twice is kept once, and a different icon of the same
+name gets a number. `./uninstall.sh --purge` removes the folder together
+with the settings; a plain uninstall keeps it. You can still type a path to
+a file elsewhere (starting with `/` or `~/`) instead of choosing one.
+
+<a id="custom-addins-export"></a>
+<a id="custom-addins-import"></a>
+<a id="custom-addins-transfer-preference"></a>
+## `custom-addins:export`, `custom-addins:import`, `custom-addins:transfer-preference`
+
+**Import and export** in the Custom add-ins group: **Export all…** writes
+every add-in to a file you choose, **Export this add-in** in an add-in's row
+writes just that one, and **Import…** adds the add-ins from such a file to
+the ones you have.
+
+- The file is JSON: the name of the format, its version, and the add-ins
+  with all their fields and states. It does not contain an add-in's ID or
+  whether it is switched on; those belong to the installation.
+- **Icon files are part of the export.** Every icon that is a file is
+  included in the export file itself, so the file is complete on its own.
+  On import, the icons are put into this extension's
+  [icon folder](#custom-addins-icon-store) and the add-ins point there.
+  Only SVG and PNG icons are accepted, under plain names inside that folder,
+  whatever the file says.
+- An icon file that cannot be read keeps its path, written with `~/` inside
+  your home folder, so the export does not carry your user name. Commands
+  are written as they are: check them for paths or names of your own before
+  sharing a file.
+- Imported add-ins are **switched off**, whatever the file says, and get IDs
+  of their own. A command from a file therefore never runs before you have
+  looked at it and switched the add-in on. Fields are read like stored
+  entries, with the same types and defaults; anything else in the file is
+  ignored.
+- A file that is not an export, comes from a newer version, or is larger
+  than 1 MB is refused with a short message. At most fifty add-ins are
+  imported at once.
+
 <a id="custom-addins-diagnostics"></a>
 <a id="custom-addins-diagnostics-preference"></a>
 ## `custom-addins:diagnostics`, `custom-addins:diagnostics-preference`
@@ -320,5 +371,11 @@ By hand, on a GNOME desktop:
 7. A state command that does not answer (`sleep 30`): the panel opens at
    once, and after 2 seconds a GNOME error notification says the state is
    not available; opening the panel again does not repeat it.
-8. A command that does not exist: starting the add-in shows a notification
+8. Choose an icon with the button in an icon field: the field then points
+   into `~/.config/greedy-clipboard-history-dialog@greedgoddess/icons/`, and
+   the button shows the icon.
+9. **Export all…**, remove the add-ins, **Import…** the file: they are back
+   with every field, state and icon, switched off. The file does not contain
+   your user name.
+10. A command that does not exist: starting the add-in shows a notification
    that names the missing program.

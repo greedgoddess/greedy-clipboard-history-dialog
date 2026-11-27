@@ -30,7 +30,7 @@ if [[ -d "$INSTALL_DIR" ]]; then
     if (( PURGE == 1 )); then
         say "and also deletes, permanently:"
         say "  - your clipboard history in $HISTORY_DIR"
-        say "  - all settings of this extension"
+        say "  - all settings of this extension, and the icons stored for custom add-ins in $CONFIG_DIR"
         say "  - the installer backup in $BACKUP_DIR"
     else
         say "Clipboard history and settings are kept."
@@ -49,7 +49,7 @@ else
 fi
 
 if (( PURGE == 1 )); then
-    rm -rf -- "$HISTORY_DIR" "$WORK_DIR"
+    rm -rf -- "$HISTORY_DIR" "$WORK_DIR" "$CONFIG_DIR"
     if command -v dconf >/dev/null; then
         dconf reset -f "$SETTINGS_PATH"
     fi
