@@ -181,6 +181,14 @@ it is in. The state is read when the panel opens, with a time limit and
 without holding the panel up; until the answer is there, and when the state
 is unknown, the button shows the add-in's own icon.
 
+<a id="large-spacing-state-accent"></a>
+`large-spacing:state-accent`: a state can ask for its icon to be shown in
+the system's accent colour (Settings → Appearance), for example to mark
+"on". The icon gets the class `greedy-spacing-accent`, which sets its colour
+to `-st-accent-color`; symbolic icons take that colour, full-colour icons
+ignore it. GNOME Shell before 47 has no accent colour and keeps the normal
+one.
+
 <a id="large-spacing-state-follow-up"></a>
 `large-spacing:state-follow-up`: after a button was used while the panel
 stayed open, the states are read again after 0.4, 1 and 2 seconds. One early

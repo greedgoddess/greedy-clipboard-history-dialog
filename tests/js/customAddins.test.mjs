@@ -123,14 +123,15 @@ test('window identifier: newest first, each window once, at most eight, never th
     assert.equal(list[0].wmClass, 'W11');
 });
 
-const ancStates = [{match: "'anc'", icon: 'audio-headphones-symbolic', command: 'earport-set off'},
-    {match: "'off'", icon: 'audio-volume-muted-symbolic', command: 'earport-set anc'}];
+const ancStates = [{match: "'anc'", icon: 'audio-headphones-symbolic', command: 'earport-set off', accent: true},
+    {match: "'off'", icon: 'audio-volume-muted-symbolic', command: 'earport-set anc', accent: false}];
 
 test('states: read with their fields, damaged ones tolerated, at most eight', () => {
     const [addin] = parseAddins([entry({stateCommand: ' earport-get ', states: [...ancStates, null, {match: 7}, 'text']})]);
     assert.equal(addin.stateCommand, 'earport-get');
     assert.deepEqual(addin.states.slice(0, 2), ancStates);
-    assert.deepEqual(addin.states.slice(2), Array(3).fill({match: '', icon: '', command: ''}));
+    assert.deepEqual(addin.states.slice(2), Array(3).fill({match: '', icon: '', command: '', accent: false}));
+    assert.equal(parseAddins([entry({states: [{match: 'x', accent: 'yes'}]})])[0].states[0].accent, false, 'only true counts');
     const many = parseAddins([entry({states: Array(20).fill({match: 'x'})})])[0];
     assert.equal(many.states.length, MAX_STATES);
     assert.deepEqual(parseAddins([entry({states: 'no list'})])[0].states, []);

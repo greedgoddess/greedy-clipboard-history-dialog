@@ -163,3 +163,11 @@
     border-radius: 4px;
     background-color: #e01b24;
 }
+
+/* [large-spacing:state-accent] An add-in's state that asks for it shows its
+ * icon in the system's accent colour (GNOME 47 and later; older versions
+ * ignore this and keep the normal colour). Symbolic icons take the colour.
+ * See docs/large-spacing.md#large-spacing-provider-state */
+.greedy-spacing-icon.greedy-spacing-accent {
+    color: -st-accent-color;
+}

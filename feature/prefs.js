@@ -422,6 +422,16 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
             matchRow.add_suffix(removeState);
             stateEntry(`State ${index + 1}: icon`, 'icon');
             stateEntry(`State ${index + 1}: command instead of the add-in's (optional)`, 'command');
+            const accentRow = new Adw.SwitchRow({
+                title: `State ${index + 1}: icon in the accent colour`,
+                subtitle: 'For example to mark "on". Works with symbolic icons.',
+                active: state.accent,
+            });
+            accentRow.connect('notify::active', () => {
+                state.accent = accentRow.active;
+                saveStates();
+            });
+            row.add_row(accentRow);
         });
         const addStateRow = new Adw.ActionRow({
             title: 'Add a state',
@@ -429,7 +439,7 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
         });
         const addState = new Gtk.Button({label: 'Add', valign: Gtk.Align.CENTER, sensitive: states.length < addins.MAX_STATES});
         addState.connect('clicked', () => {
-            states.push({match: '', icon: '', command: ''});
+            states.push({match: '', icon: '', command: '', accent: false});
             saveStates();
             reopen();
         });

@@ -36,7 +36,7 @@ field is saved when you press Enter or its check mark.
 | Icon | An icon name from the icon theme (for example `audio-headphones-symbolic`), an app ID (for example `org.gnome.Calculator`), or an icon file (a path starting with `/` or `~/`), for the button in Large spacing. |
 | Process name | If given, the button is greyed out with a red dot while no process of that name runs. |
 | State command | Optional. A command whose output tells which state the add-in is in (see [states](#custom-addins-states)). |
-| States | Each: the text the output must contain, the icon to show then, and optionally a command to run in that state instead of the add-in's. |
+| States | Each: the text the output must contain, the icon to show then, optionally a command to run in that state instead of the add-in's, and whether the icon is shown in the system's accent colour. |
 
 The row's subtitle says what the add-in does, or why it cannot run yet.
 
@@ -60,6 +60,9 @@ the add-in's button then shows the icon of the state it is in.
   in that state runs that command instead of the add-in's. That makes a
   toggle: in state "on", the command switches off, and the other way round.
   The second shortcut press reads the state the same way before it runs.
+- A state can show its icon in the **accent colour** you chose in GNOME's
+  settings, for example to mark "on". This works with symbolic icons (icon
+  names ending in `-symbolic`, and files ending in `-symbolic.svg`).
 - **Time limit:** the state command gets 2 seconds. After that it is stopped,
   and a GNOME error notification says that the add-in's state is not
   available and why. The same happens when the command cannot be started or

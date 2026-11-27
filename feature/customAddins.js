@@ -60,6 +60,7 @@ export function parseAddins(strings) {
                 match: field(state?.match),
                 icon: field(state?.icon),
                 command: field(state?.command),
+                accent: state?.accent === true,
             })),
         });
     }

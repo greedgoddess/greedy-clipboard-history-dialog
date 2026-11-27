@@ -166,10 +166,16 @@ test("an add-in with states: the button shows the state's icon, and the add-in's
     await tick();
     const [button] = buttonsOf(box);
     assert.equal(button.providerIcon.gicon.name, 'headphones-on');
+    assert.ok(!button.providerIcon.has_style_class_name('greedy-spacing-accent'));
+    state = {match: 'anc', icon: 'headphones-on', accent: true};
+    menu.emit('open-state-changed', true);
+    await tick();
+    assert.ok(button.providerIcon.has_style_class_name('greedy-spacing-accent'), 'a state can ask for the accent colour');
     state = {match: 'off', icon: 'headphones-off'};
     menu.emit('open-state-changed', true);
     await tick();
     assert.equal(button.providerIcon.gicon.name, 'headphones-off', 'read again when the panel opens');
+    assert.ok(!button.providerIcon.has_style_class_name('greedy-spacing-accent'), 'and the colour goes with the state');
     state = null;
     menu.emit('open-state-changed', true);
     await tick();

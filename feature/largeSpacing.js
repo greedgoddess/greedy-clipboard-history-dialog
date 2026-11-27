@@ -293,6 +293,13 @@ export class LargeSpacing {
         icon.gicon = state?.icon
             ? appIcon([state.icon, `${state.icon}.desktop`], state.icon)
             : appIcon(entry.provider.desktopIds, entry.provider.iconName);
+        // [large-spacing:state-accent] A state can ask for the system's
+        // accent colour, for example to mark "on" (symbolic icons only).
+        // See docs/large-spacing.md#large-spacing-provider-state
+        if (state?.accent)
+            icon.add_style_class_name('greedy-spacing-accent');
+        else
+            icon.remove_style_class_name('greedy-spacing-accent');
         if (entry.provider.hasStates) {
             passwordManagers?.diagnose?.(`"${entry.provider.name}": button shows ` +
                 `${state?.icon ? `state icon ${state.icon}` : `its own icon ${entry.provider.iconName}`} ` +
