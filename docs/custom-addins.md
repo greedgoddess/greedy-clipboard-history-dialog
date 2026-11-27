@@ -49,8 +49,9 @@ command that prints the current state. Then add **states**: for each, the
 text to look for in what the command printed, and an icon. In Large spacing,
 the add-in's button then shows the icon of the state it is in.
 
-- The state command runs each time the panel opens, and again shortly after
-  the add-in was used while the panel stayed open. The panel does not wait
+- The state command runs each time the panel opens, and again 0.4, 1 and 2
+  seconds after the add-in was used while the panel stayed open, because
+  some tools report a change only a moment later. The panel does not wait
   for it: it opens at once with the add-in's own icon, and the icon changes
   when the answer arrives.
 - The first state whose text is contained in the output counts, without
@@ -207,6 +208,23 @@ them like keys pressed by hand: a shortcut that GNOME or an extension listens
 for is triggered; one that nothing listens for reaches the focused app as
 typed keys. An unknown key name is reported in a notification, and nothing
 is pressed.
+
+<a id="custom-addins-diagnostics"></a>
+<a id="custom-addins-diagnostics-preference"></a>
+## `custom-addins:diagnostics`, `custom-addins:diagnostics-preference`
+
+**Log add-in activity** in the Custom add-ins group (off by default) writes
+one line to the system log for each state read (what the state command
+printed and which state matched), each icon a button is given, and each
+command run or shortcut pressed. Every line starts with `add-in:`. Watch them
+with:
+
+```bash
+journalctl -f -o cat /usr/bin/gnome-shell | grep "add-in:"
+```
+
+The lines contain what your state commands print; switch the logging off
+again when you are done.
 
 <a id="window-placement-info"></a>
 <a id="custom-addins-window-match"></a>

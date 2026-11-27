@@ -76,7 +76,7 @@ check('cursor-follow key, off by default',
 compiled = subprocess.run(['glib-compile-schemas', '--strict', '--dry-run', str(schema.parent)],
                           capture_output=True, text=True)
 check('schema compiles', compiled.returncode == 0, compiled.stderr.strip())
-for key in ('private-history', 'private-history-previous-mode', 'clear-at-login', 'gesture-touchscreen-tap', 'gesture-touchpad-hold', 'gesture-blocklist', 'custom-addins', 'identify-windows-request',
+for key in ('private-history', 'private-history-previous-mode', 'clear-at-login', 'gesture-touchscreen-tap', 'gesture-touchpad-hold', 'gesture-blocklist', 'custom-addins', 'addin-diagnostics', 'identify-windows-request',
             'identified-windows', 'password-managers', 'shortcut-password-manager', 'hover-preview', 'large-spacing', 'update-notifications', 'developer-mode', 'checkout-path', 'update-last-check',
             'update-notified'):
     check(f'{key} key', f'<key name="{key}"' in xml)

@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import St from 'gi://St';
-const {LargeSpacing, appIcon, TAB_ICONS, findMenuActions, orderButtons} = await import('../../feature/largeSpacing.js');
+const {LargeSpacing, appIcon, STATE_FOLLOW_UP_MS, TAB_ICONS, findMenuActions, orderButtons} = await import('../../feature/largeSpacing.js');
 
 globalThis.global = {...globalThis.global, stage: {}};
 
@@ -184,21 +184,69 @@ test('icons: a file path is used as a file, with ~ for the home folder; names go
     assert.equal(appIcon([], 'audio-headphones-symbolic').name, 'audio-headphones-symbolic');
 });
 
-test('after a button was used with the panel still open, the states are read again', async () => {
+function stateTargets(stateOf) {
+    const addin = {id: 'custom-1', name: 'Noise control', windowName: '', custom: true, desktopIds: [], iconName: 'own-icon',
+        hasStates: true};
+    return {enabledProviders: () => [addin], isRunning: async () => null, stateOf, open: async () => {}};
+}
+
+test('after a button was used, the state is read again several times: a tool may report its new state late', async () => {
     const {menu, box} = fakeMenu();
-    const addin = {id: 'custom-1', name: 'Noise control', windowName: '', custom: true, desktopIds: [], iconName: 'x'};
+    // Like AirPods: the new state is only reported about a second after the tap.
     let reads = 0;
-    const targets = {enabledProviders: () => [addin], isRunning: async () => null,
-        stateOf: async () => { reads += 1; return null; }, open: async () => {}};
-    const mode = new LargeSpacing(menu, fakeSettings({'large-spacing': true, 'password-managers': []}), 'css', () => targets);
+    let reported = {match: 'anc', icon: 'headphones-on'};
+    const mode = new LargeSpacing(menu, fakeSettings({'large-spacing': true, 'password-managers': []}), 'css',
+        () => stateTargets(async () => { reads += 1; return reported; }));
     await tick();
+    const [button] = buttonsOf(box);
     const before = reads;
+    menu.isOpen = true;
+    button.emit('clicked');
+    await tick();
+    assert.deepEqual(Object.values(globalThis.__delays).slice(-3), STATE_FOLLOW_UP_MS.map(ms => ms / 1000));
+    reported = {match: 'off', icon: 'headphones-off'};    // Confirmed by the device meanwhile
+    globalThis.__runTimers();
+    await tick();
+    assert.equal(reads, before + STATE_FOLLOW_UP_MS.length);
+    assert.equal(button.providerIcon.gicon.name, 'headphones-off', 'the icon follows the state, not one step behind');
+    mode.destroy();
+});
+
+test('follow-up reads stop when the panel is closed or the extension is disabled', async () => {
+    const {menu, box} = fakeMenu();
+    let reads = 0;
+    const mode = new LargeSpacing(menu, fakeSettings({'large-spacing': true, 'password-managers': []}), 'css',
+        () => stateTargets(async () => { reads += 1; return null; }));
+    await tick();
     menu.isOpen = true;
     buttonsOf(box)[0].emit('clicked');
     await tick();
+    const before = reads;
+    menu.isOpen = false;
     globalThis.__runTimers();
     await tick();
-    assert.equal(reads, before + 1);
+    assert.equal(reads, before, 'nothing is read for a closed panel');
+    menu.isOpen = true;
+    buttonsOf(box)[0].emit('clicked');
+    await tick();
+    mode.destroy();
+    assert.equal(globalThis.__runTimers(), 0, 'no timers left');
+});
+
+test('an older, slower read never overwrites the answer of a later one', async () => {
+    const {menu, box} = fakeMenu();
+    const answers = [];
+    const mode = new LargeSpacing(menu, fakeSettings({'large-spacing': true, 'password-managers': []}), 'css',
+        () => stateTargets(() => new Promise(resolve => answers.push(resolve))));
+    menu.emit('open-state-changed', true);
+    await tick();
+    const [button] = buttonsOf(box);
+    const [first, second] = answers.slice(-2);
+    second({match: 'off', icon: 'new-state'});
+    await tick();
+    first({match: 'anc', icon: 'old-state'});
+    await tick();
+    assert.equal(button.providerIcon.gicon.name, 'new-state');
     mode.destroy();
 });
 

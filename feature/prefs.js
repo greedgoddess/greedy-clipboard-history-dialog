@@ -307,10 +307,17 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
         };
 
         const identifyRow = this._identifyWindowsRow(settings);
+        // [custom-addins:diagnostics-preference]
+        // See docs/custom-addins.md#custom-addins-diagnostics
+        const diagnosticsRow = new Adw.SwitchRow({
+            title: 'Log add-in activity',
+            subtitle: 'Writes what the add-ins read, show and run to the system log, to find out why one misbehaves.',
+        });
+        settings.bind('addin-diagnostics', diagnosticsRow, 'active', Gio.SettingsBindFlags.DEFAULT);
         let rows = [];
         // expandId: the add-in whose row is open again after rebuilding.
         const rebuild = (expandId = null) => {
-            [...rows, identifyRow].forEach(row => row.get_parent() && group.remove(row));
+            [...rows, identifyRow, diagnosticsRow].forEach(row => row.get_parent() && group.remove(row));
             rows = load().map(addin => {
                 const row = this._addinRow(addins, addin, change, {
                     remove: () => {
@@ -322,7 +329,7 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
                 row.expanded = addin.id === expandId;
                 return row;
             });
-            [...rows, identifyRow].forEach(row => group.add(row));
+            [...rows, identifyRow, diagnosticsRow].forEach(row => group.add(row));
         };
         addButton.connect('clicked', () => {
             const list = load();

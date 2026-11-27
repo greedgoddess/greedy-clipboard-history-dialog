@@ -45,6 +45,10 @@ export const TAB_ICONS = {
     Symbols: ['emoji-symbols-symbolic', 'insert-text-symbolic'],
 };
 const EMOJI_BUTTON_CLASS = 'clipboard-history-emoji-button';
+// After a button was used, its state is read again at these times: a tool
+// may report its new state only once a device has confirmed it (AirPods take
+// up to about a second), and one early read would show the old state.
+export const STATE_FOLLOW_UP_MS = [400, 1000, 2000];
 
 /** [large-spacing:find-actions]
  * The original's two menu entries, recognised by their labels.
@@ -275,17 +279,25 @@ export class LargeSpacing {
         // the icon of the state it is in; read when the panel opens, with a
         // time limit, while the panel is already usable.
         // See docs/large-spacing.md#large-spacing-provider-buttons
+        const read = entry.read = (entry.read ?? 0) + 1;
         const [running, state] = await Promise.all([
             passwordManagers?.isRunning(entry.provider),
             passwordManagers?.stateOf?.(entry.provider) ?? null,
         ]);
         if (!this._providerButtons?.includes(entry))
             return;    // Rebuilt or switched off meanwhile
+        if (entry.read !== read)
+            return;    // A later read was started: its answer counts, not this older one
         const off = running === false;
         const icon = entry.button.providerIcon;
         icon.gicon = state?.icon
             ? appIcon([state.icon, `${state.icon}.desktop`], state.icon)
             : appIcon(entry.provider.desktopIds, entry.provider.iconName);
+        if (entry.provider.hasStates) {
+            passwordManagers?.diagnose?.(`"${entry.provider.name}": button shows ` +
+                `${state?.icon ? `state icon ${state.icon}` : `its own icon ${entry.provider.iconName}`} ` +
+                `(read ${read}, panel ${this._menu?.isOpen ? 'open' : 'closed'})`);
+        }
         // Greyed out: colours removed and faded; colours back when running.
         if (off && !icon.get_effect('greedy-greyed-out'))
             icon.add_effect_with_name('greedy-greyed-out', new Clutter.DesaturateEffect({factor: 1.0}));
@@ -295,16 +307,31 @@ export class LargeSpacing {
         entry.button.providerDot.visible = off;
     }
 
-    /** Reads the buttons' states again shortly after one was used, giving
-     * the tool a moment to change. */
+    /** [large-spacing:state-follow-up]
+     * Reads the buttons' states again after one was used, several times
+     * (STATE_FOLLOW_UP_MS), while the panel is open: the new state may only
+     * be reported a moment later.
+     * See docs/large-spacing.md#large-spacing-provider-state */
     _refreshSoon() {
-        if (this._refreshSoonId || !this._applied || !this._menu?.isOpen)
+        this._cancelFollowUps();
+        if (!this._applied)
             return;
-        this._refreshSoonId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 400, () => {
-            this._refreshSoonId = 0;
-            this._refreshProviderButtons();
-            return GLib.SOURCE_REMOVE;
-        });
+        this._followUpIds = new Set();
+        for (const delay of STATE_FOLLOW_UP_MS) {
+            const id = GLib.timeout_add(GLib.PRIORITY_DEFAULT, delay, () => {
+                this._followUpIds?.delete(id);
+                if (this._menu?.isOpen)
+                    this._refreshProviderButtons();
+                return GLib.SOURCE_REMOVE;
+            });
+            this._followUpIds.add(id);
+        }
+    }
+
+    _cancelFollowUps() {
+        for (const id of this._followUpIds ?? [])
+            GLib.source_remove(id);
+        this._followUpIds = null;
     }
 
     /** Replaces each tab's name with its icon; the name stays as the
@@ -378,9 +405,7 @@ export class LargeSpacing {
             return;
         if (this._applied)
             this._unapply();
-        if (this._refreshSoonId)
-            GLib.source_remove(this._refreshSoonId);
-        this._refreshSoonId = 0;
+        this._cancelFollowUps();
         this._settingsIds.forEach(id => this._settings.disconnect(id));
         this._menu.disconnect(this._openId);
         this._theme.unload_stylesheet(this._stylesheet);

@@ -261,6 +261,25 @@ test('state: disabling while a state command runs leaves no timer and no notific
     void pending;
 });
 
+test('diagnostics: with the setting on, state reads and runs are logged; off, nothing is', async () => {
+    const lines = [];
+    const original = console.log;
+    console.log = line => lines.push(line);
+    try {
+        const {sw, settings} = setup([anc]);
+        globalThis.__outputs = {'earport-get': "(<'anc'>,)"};
+        await sw.open(sw.enabledProviders()[0]);
+        assert.deepEqual(lines, []);
+        settings.values['addin-diagnostics'] = true;
+        await sw.open(sw.enabledProviders()[0]);
+        assert.match(lines[0], /^add-in: "Noise control": state command printed "\(<'anc'>,\)"; matched state 1/);
+        assert.match(lines[1], /^add-in: "Noise control": running \["earport-set","off"\]/);
+        sw.destroy();
+    } finally {
+        console.log = original;
+    }
+});
+
 test('state: targets without states are not asked', async () => {
     const {sw} = setup([{command: 'gnome-calculator'}]);
     assert.equal(await sw.stateOf(sw.enabledProviders()[0]), null);

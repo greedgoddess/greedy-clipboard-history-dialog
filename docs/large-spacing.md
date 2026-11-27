@@ -177,10 +177,17 @@ in `-symbolic.svg` takes the theme's colour, like the built-in icons.
 <a id="large-spacing-provider-state"></a>
 `large-spacing:provider-state`: an add-in with
 [states](custom-addins.md#custom-addins-states) shows the icon of the state
-it is in. The state is read when the panel opens and shortly after a button
-was used while the panel stayed open, with a time limit and without holding
-the panel up; until the answer is there, and when the state is unknown, the
-button shows the add-in's own icon.
+it is in. The state is read when the panel opens, with a time limit and
+without holding the panel up; until the answer is there, and when the state
+is unknown, the button shows the add-in's own icon.
+
+<a id="large-spacing-state-follow-up"></a>
+`large-spacing:state-follow-up`: after a button was used while the panel
+stayed open, the states are read again after 0.4, 1 and 2 seconds. One early
+read is not enough: a tool may report its new state only once a device has
+confirmed it (AirPods take up to about a second), and the icon would then
+stay one step behind. Reads are numbered per button, so a slow answer to an
+older read never replaces a newer one.
 
 Whether each password manager is running is checked whenever the panel opens.
 While one is not running, its icon is greyed out (colours removed and faded)

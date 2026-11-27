@@ -246,7 +246,19 @@ export class PasswordManagerSwitch {
         if (failure || !process.get_successful())
             return fail(`Its state command failed${failure ? `: ${failure.message}` : '.'}`);
         this._stateFailures.delete(addin.id);
-        return this._customAddins.matchState(addin.states, output);
+        const state = this._customAddins.matchState(addin.states, output);
+        this.diagnose(`"${addin.name}": state command printed ${JSON.stringify(output.trim().slice(0, 200))}; ` +
+            `matched state ${state ? `${addin.states.indexOf(state) + 1} (${JSON.stringify(state.match)})` : 'none'}`);
+        return state;
+    }
+
+    /** [custom-addins:diagnostics]
+     * With the 'addin-diagnostics' setting on, writes what the add-ins read,
+     * show and run to the system log, each line starting with "add-in:".
+     * See docs/custom-addins.md#custom-addins-diagnostics */
+    diagnose(message) {
+        if (this._settings?.get_boolean('addin-diagnostics'))
+            console.log(`add-in: ${message}`);
     }
 
     _onShortcut() {
@@ -300,9 +312,12 @@ export class PasswordManagerSwitch {
             this._placeNextWindow(provider.matchesWindow, anchor, {round: false});
 
         if (status.keys) {
+            this.diagnose(`"${label}": pressing ${JSON.stringify(status.keys)}`);
             this._pressShortcut(status.keys, label);
             return;
         }
+        if (addin)
+            this.diagnose(`"${label}": running ${JSON.stringify(status.argv)}`);
         try {
             Gio.Subprocess.new(status.command ?? status.argv, Gio.SubprocessFlags.NONE);
         } catch (error) {
