@@ -169,6 +169,11 @@ Enabled [custom add-ins](custom-addins.md) get a button in the same way,
 after the password managers, with the icon given in the add-in (an icon name
 or an app ID), and the running indicator if the add-in names a process.
 
+<a id="large-spacing-icon"></a>
+`large-spacing:icon`: an icon can be an icon name from the icon theme, an
+app ID, or a file: a path starting with `/` or `~/`. A file whose name ends
+in `-symbolic.svg` takes the theme's colour, like the built-in icons.
+
 <a id="large-spacing-provider-state"></a>
 `large-spacing:provider-state`: an add-in with
 [states](custom-addins.md#custom-addins-states) shows the icon of the state

@@ -81,10 +81,19 @@ function findAllByStyleClass(actor, styleClass, found = []) {
     return found;
 }
 
-/** A target's icon: its app icon, looked up in GNOME Shell's app registry,
- * which answers quietly when an ID is not installed (a native package and a
- * Flatpak use different IDs); otherwise the named icon from the icon theme. */
-function appIcon(desktopIds, iconName = 'dialog-password-symbolic') {
+/** [large-spacing:icon]
+ * A target's icon. An icon given as a file (a path starting with / or ~/,
+ * for example another extension's own icon) is used as it is; a file whose
+ * name ends in -symbolic.svg takes the theme's colour like built-in icons.
+ * Otherwise its app icon, looked up in GNOME Shell's app registry, which
+ * answers quietly when an ID is not installed (a native package and a
+ * Flatpak use different IDs); otherwise the named icon from the icon theme.
+ * See docs/large-spacing.md#large-spacing-icon */
+export function appIcon(desktopIds, iconName = 'dialog-password-symbolic') {
+    if (/^(~\/|\/)/.test(iconName)) {
+        const path = iconName.startsWith('~/') ? `${GLib.get_home_dir()}${iconName.slice(1)}` : iconName;
+        return new Gio.FileIcon({file: Gio.File.new_for_path(path)});
+    }
     const appSystem = Shell.AppSystem?.get_default?.();
     for (const id of desktopIds ?? []) {
         const icon = appSystem?.lookup_app(id)?.get_icon();

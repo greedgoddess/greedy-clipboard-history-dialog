@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import St from 'gi://St';
-const {LargeSpacing, TAB_ICONS, findMenuActions, orderButtons} = await import('../../feature/largeSpacing.js');
+const {LargeSpacing, appIcon, TAB_ICONS, findMenuActions, orderButtons} = await import('../../feature/largeSpacing.js');
 
 globalThis.global = {...globalThis.global, stage: {}};
 
@@ -175,6 +175,13 @@ test("an add-in with states: the button shows the state's icon, and the add-in's
     await tick();
     assert.equal(button.providerIcon.gicon.name, 'audio-headphones-symbolic');
     mode.destroy();
+});
+
+test('icons: a file path is used as a file, with ~ for the home folder; names go to the icon theme', () => {
+    assert.equal(appIcon([], '/usr/share/x/icons/nc-anc-symbolic.svg').file.path, '/usr/share/x/icons/nc-anc-symbolic.svg');
+    assert.equal(appIcon([], '~/.local/share/icons/on-symbolic.svg').file.path, '/home/user/.local/share/icons/on-symbolic.svg');
+    assert.equal(appIcon(['/x/y.svg', '/x/y.svg.desktop'], '/x/y.svg').file.path, '/x/y.svg', 'as a state icon');
+    assert.equal(appIcon([], 'audio-headphones-symbolic').name, 'audio-headphones-symbolic');
 });
 
 test('after a button was used with the panel still open, the states are read again', async () => {

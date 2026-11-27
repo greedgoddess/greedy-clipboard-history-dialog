@@ -33,7 +33,7 @@ field is saved when you press Enter or its check mark.
 | Keyboard shortcut | `<Super><Shift>n` or `Super+Shift+N` (see [shortcut](#custom-addins-shortcut)). |
 | Keep the panel open | For a command that opens no window: the panel stays. |
 | Window to place | Part of the window's class, app ID or title; `*` for any window; empty if the add-in opens no window. Use [Identify a window](#window-identifier-listen) to find it. |
-| Icon | An icon name from the icon theme (for example `audio-headphones-symbolic`) or an app ID (for example `org.gnome.Calculator`), for the button in Large spacing. |
+| Icon | An icon name from the icon theme (for example `audio-headphones-symbolic`), an app ID (for example `org.gnome.Calculator`), or an icon file (a path starting with `/` or `~/`), for the button in Large spacing. |
 | Process name | If given, the button is greyed out with a red dot while no process of that name runs. |
 | State command | Optional. A command whose output tells which state the add-in is in (see [states](#custom-addins-states)). |
 | States | Each: the text the output must contain, the icon to show then, and optionally a command to run in that state instead of the add-in's. |
@@ -81,8 +81,15 @@ cancelling is on, and toggles it:
 | Icon | `audio-headphones-symbolic` |
 | Process name | `earport-daemon` |
 | State command | `gdbus call --session --dest io.github.anoryth.EarPort --object-path /io/github/anoryth/EarPort --method org.freedesktop.DBus.Properties.Get io.github.anoryth.EarPort1 NoiseControlMode` |
-| State 1 | output contains `'anc'`; icon of your choice for "on"; command: the one above, ending in `off` instead of `anc` |
-| State 2 | output contains `'off'`; icon of your choice for "off"; command: the one above (ending in `anc`) |
+| State 1 | output contains `'anc'`; icon `…/icons/earport-nc-anc-symbolic.svg`; command: the one above, ending in `off` instead of `anc` |
+| State 2 | output contains `'off'`; icon `…/icons/earport-nc-off-symbolic.svg`; command: the one above (ending in `anc`) |
+
+EarPort's extension ships a matching icon for each mode
+(`earport-nc-off`, `-anc`, `-transparency`, `-adaptive`, each ending in
+`-symbolic.svg`) in its `icons` folder; `…` stands for that extension's
+folder, `~/.local/share/gnome-shell/extensions/earport@anoryth.github.io` or
+`/usr/share/gnome-shell/extensions/earport@anoryth.github.io`, depending on
+how it was installed.
 
 The state command prints `(<'anc'>,)`, `(<'off'>,)`, `(<'transparency'>,)` or
 `(<'adaptive'>,)`; add states for the last two if you use them. The simpler

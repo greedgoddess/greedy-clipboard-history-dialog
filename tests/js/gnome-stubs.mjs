@@ -152,6 +152,7 @@ const STUBS = {
             // contents, for clearing the history at login.
             file_test: path => Boolean(globalThis.__files[path]) || path in (globalThis.__fs ?? {}),
             get_user_runtime_dir: () => '/run/user/1000',
+            get_home_dir: () => '/home/user',
             // Splits words and quotes like a shell; throws on unmatched quotes.
             shell_parse_argv(command) {
                 const argv = [];
@@ -226,7 +227,9 @@ const STUBS = {
             FileQueryInfoFlags: {NOFOLLOW_SYMLINKS: 1},
             // Files: build-info.json for the update notifier; folders with a
             // mode in globalThis.__modes for the private history folder.
+            FileIcon: class FileIcon { constructor(props) { Object.assign(this, props); } },
             File: {new_for_path: path => ({
+                path,
                 load_contents_async: async () => [new TextEncoder().encode(JSON.stringify(globalThis.__buildInfo))],
                 query_exists: () => path in (globalThis.__modes ?? {}),
                 set_attribute_uint32: (name, value) => { globalThis.__modes[path] = value; },
