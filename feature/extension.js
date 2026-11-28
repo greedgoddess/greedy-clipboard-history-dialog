@@ -96,6 +96,7 @@ export default class GreedyClipboardHistoryExtension extends UpstreamExtension {
                 // Both load in the background; if Large spacing was ready
                 // first, it adds the buttons now.
                 this._largeSpacing?.refresh();
+                this._quickSettings?.refresh();
             }).catch(error => console.warn(`${this.uuid}: password managers and custom add-ins not loaded: ${error.message}`));
         }
 
@@ -110,6 +111,25 @@ export default class GreedyClipboardHistoryExtension extends UpstreamExtension {
             }).catch(error => console.warn(`${this.uuid}: large spacing not loaded: ${error.message}`));
         }
 
+        // [quick-settings:entry-point] Only when installed with --with-quick-settings.
+        // See docs/quick-settings.md#quick-settings-install
+        if (FEATURES.quickSettings && indicator?.menu) {
+            // [earbuds:entry-point] The earbuds column, only when installed
+            // with --with-earbuds. See docs/earbuds.md#earbuds-install
+            Promise.all([
+                import('./quickSettings.js'),
+                FEATURES.earbuds ? import('./earbuds.js') : null,
+            ]).then(([{QuickSettings}, earbuds]) => {
+                if (this._greedyEnabled) {
+                    this._quickSettings = new QuickSettings(indicator.menu, this.getSettings(),
+                        this.dir.get_child('quickSettings.css'), {
+                            targets: () => this._passwordManagers ?? null,
+                            createEarbuds: earbuds ? onChange => new earbuds.EarbudsWidget(this.dir, {onChange}) : null,
+                        });
+                }
+            }).catch(error => console.warn(`${this.uuid}: quick settings not loaded: ${error.message}`));
+        }
+
         this._updateNotifier = new UpdateNotifier(this, this.getSettings());
     }
 
@@ -117,6 +137,8 @@ export default class GreedyClipboardHistoryExtension extends UpstreamExtension {
         this._greedyEnabled = false;
         this._updateNotifier?.destroy();
         this._updateNotifier = null;
+        this._quickSettings?.destroy();
+        this._quickSettings = null;
         this._largeSpacing?.destroy();
         this._largeSpacing = null;
         this._gestures?.destroy();

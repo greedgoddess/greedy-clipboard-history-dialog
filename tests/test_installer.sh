@@ -90,6 +90,30 @@ check "a plain install keeps them" 'grep -q "gestures: true" "$EXT_DIR/features.
 dconf write "${NEW_PATH}gesture-touchscreen-tap" true
 run "$REPO/install.sh" --yes --without-gestures
 check "--without-gestures removes them and switches them off" '[[ ! -e "$EXT_DIR/gestures.js" && $(setting "$NEW_PATH" gesture-touchscreen-tap) == false ]]'
+make_build true plain
+run "$REPO/install.sh" --yes
+check "quick settings left out by default" '[[ ! -e "$EXT_DIR/quickSettings.js" && ! -e "$EXT_DIR/quickSettings.css" && ! -e "$EXT_DIR/quickControls.js" && -f "$EXT_DIR/addinIcons.js" ]] && grep -q "quickSettings: false" "$EXT_DIR/features.js"'
+run "$REPO/install.sh" --yes --with-quick-settings
+check "--with-quick-settings includes them" '[[ -f "$EXT_DIR/quickSettings.js" && -f "$EXT_DIR/quickSettings.css" && -f "$EXT_DIR/quickControls.js" ]] && grep -q "quickSettings: true" "$EXT_DIR/features.js"'
+run "$REPO/install.sh" --yes
+check "a plain install keeps the quick settings" 'grep -q "quickSettings: true" "$EXT_DIR/features.js"'
+dconf write "${NEW_PATH}quick-settings" true
+dconf write "${NEW_PATH}quick-settings-collapsed" true
+run "$REPO/install.sh" --yes --without-quick-settings
+check "--without-quick-settings removes them and switches them off, keeping the folded state" '[[ ! -e "$EXT_DIR/quickSettings.js" && $(setting "$NEW_PATH" quick-settings) == false && $(setting "$NEW_PATH" quick-settings-collapsed) == true ]]'
+dconf reset "${NEW_PATH}quick-settings-collapsed"
+
+make_build true plain
+run "$REPO/install.sh" --yes
+check "earbuds left out by default" '[[ ! -e "$EXT_DIR/earbuds.js" && ! -e "$EXT_DIR/earbuds-left-symbolic.svg" ]] && grep -q "earbuds: false" "$EXT_DIR/features.js"'
+run "$REPO/install.sh" --yes --with-earbuds
+check "--with-earbuds alone is refused: it needs the quick settings" '[[ $? -ne 0 ]] && grep -q "needs the quick settings" "$SANDBOX/out" && [[ ! -e "$EXT_DIR/earbuds.js" ]]'
+run "$REPO/install.sh" --yes --with-quick-settings --with-earbuds
+check "--with-quick-settings --with-earbuds includes the column and its icons" '[[ -f "$EXT_DIR/earbuds.js" && -f "$EXT_DIR/earbuds-left-symbolic.svg" && -f "$EXT_DIR/earbuds-mode-anc-symbolic.svg" ]] && grep -q "earbuds: true" "$EXT_DIR/features.js"'
+dconf write "${NEW_PATH}quick-settings-earbuds" true
+run "$REPO/install.sh" --yes --without-earbuds
+check "--without-earbuds removes them and switches the column off, keeping the quick settings" '[[ ! -e "$EXT_DIR/earbuds.js" && ! -e "$EXT_DIR/earbuds-right-symbolic.svg" && -f "$EXT_DIR/quickSettings.js" && $(setting "$NEW_PATH" quick-settings-earbuds) == false ]]'
+run "$REPO/install.sh" --yes --without-quick-settings
 
 # ---- Large spacing: left out unless asked for, independent of 1Password ------------
 run "$REPO/install.sh" --yes

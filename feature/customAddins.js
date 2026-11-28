@@ -20,6 +20,13 @@ import GLib from 'gi://GLib';
 
 export const ADDIN_ID_PREFIX = 'custom-';
 export const ADDIN_TYPES = ['command', 'shortcut'];
+/** [custom-addins:place]
+ * Where an enabled add-in is shown: as a button in Large spacing's row at
+ * the bottom of the panel (the first, and what an add-in without the field
+ * gets), as a tile in the quick settings, or nowhere (it can still be
+ * started with the second shortcut press).
+ * See docs/custom-addins.md#custom-addins-place */
+export const ADDIN_PLACES = ['row', 'quick', 'none'];
 const DEFAULT_ICON = 'application-x-executable-symbolic';
 export const MAX_STATES = 8;
 
@@ -55,6 +62,7 @@ export function parseAddins(strings) {
             window: field(raw.window),
             process: field(raw.process),
             keepOpen: raw.keepOpen === true,
+            place: ADDIN_PLACES.includes(raw.place) ? raw.place : ADDIN_PLACES[0],
             stateCommand: field(raw.stateCommand),
             states: (Array.isArray(raw.states) ? raw.states : []).slice(0, MAX_STATES).map(state => ({
                 match: field(state?.match),
@@ -387,6 +395,7 @@ export function asTarget(addin) {
         desktopIds: addin.icon ? [addin.icon, `${addin.icon}.desktop`] : [],
         iconName: addin.icon || DEFAULT_ICON,
         processName: addin.process,
+        place: addin.place,
         hasStates: hasStates(addin),
         matchesWindow: info => windowMatches(addin.window, info),
     };

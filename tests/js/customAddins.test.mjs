@@ -17,7 +17,9 @@ test('entries: fields get their types and defaults', () => {
     const [addin] = parseAddins([entry({name: ' Calculator ', enabled: true, command: 'gnome-calculator', keepOpen: 'yes'})]);
     assert.deepEqual(addin, {id: 'custom-1', name: 'Calculator', enabled: true, type: 'command',
         command: 'gnome-calculator', shortcut: '', icon: '', window: '', process: '', keepOpen: false,
-        stateCommand: '', states: []});
+        place: 'row', stateCommand: '', states: []});
+    assert.deepEqual(['row', 'quick', 'none', 'sidebar', undefined].map(place => parseAddins([entry({place})])[0].place),
+        ['row', 'quick', 'none', 'row', 'row'], 'where it is shown: one of three, the button row if not said');
 });
 
 test('entries: damaged, foreign and duplicate entries are skipped, the rest kept', () => {

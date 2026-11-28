@@ -19,6 +19,15 @@ const STUBS = {
             insert_child_at_index(child, index) { this.children.splice(index, 0, child); child.parent = this; }
             remove_child(child) { this.children = this.children.filter(c => c !== child); child.parent = null; }
             get_children() { return [...this.children]; }
+            set_child_at_index(child, index) {
+                this.children = this.children.filter(c => c !== child);
+                this.children.splice(index, 0, child);
+            }
+            set_width(width) { this.width = width; }
+            set_clip(x, y, width, height) { this.clip = [x, y, width, height]; }
+            has_allocation() { return this.allocated !== undefined; }
+            get_allocation_box() { return {get_width: () => this.allocated[0], get_height: () => this.allocated[1]}; }
+            set_pivot_point(x, y) { this.pivot = [x, y]; }
             get_parent() { return this.parent ?? null; }
             has_style_class_name(name) { return (this.style_class ?? '').split(' ').includes(name); }
             add_style_class_name(name) { this.style_class = [this.style_class, name].filter(Boolean).join(' '); }
@@ -26,6 +35,9 @@ const STUBS = {
                 this.style_class = (this.style_class ?? '').split(' ').filter(c => c && c !== name).join(' ');
             }
             set_height(height) { this.height = height; }
+            set_size(width, height) { this.width = width; this.height = height; }
+            get_transformed_position() { return [this.stageX ?? 0, this.stageY ?? 0]; }
+            get_transformed_size() { return [this.width ?? 0, this.height ?? 0]; }
             add_effect_with_name(name, effect) { (this.effects ??= {})[name] = effect; }
             get_effect(name) { return this.effects?.[name] ?? null; }
             remove_effect_by_name(name) { if (this.effects) delete this.effects[name]; }
@@ -49,12 +61,30 @@ const STUBS = {
             set label(text) { this._label = text; this.child = {text}; }
         }
         class Icon extends Actor {}
-        class BoxLayout extends Actor {}
+        // As on GNOME 51: "orientation" sets the direction; "vertical" is gone.
+        class BoxLayout extends Actor {
+            constructor(props = {}) {
+                if ('vertical' in props && !globalThis.__oldBoxLayout)
+                    throw new Error('No property vertical on StBoxLayout');
+                super(props);
+            }
+            get orientation() { return this._orientation ?? 0; }
+            set orientation(value) { this._orientation = value; }
+        }
+        // St.Bin: one child, replaced by set_child.
+        class Bin extends Actor {
+            set_child(child) {
+                if (this.child) this.remove_child(this.child);
+                this.child = child ?? null;
+                if (child) this.add_child(child);
+            }
+            get_child() { return this.child ?? null; }
+        }
         const theme = {loaded: [], load_stylesheet(f) { this.loaded.push(f); }, unload_stylesheet(f) { this.loaded = this.loaded.filter(x => x !== f); }};
         globalThis.__theme = theme;
         const ThemeContext = {get_for_stage: () => ({get_theme: () => theme,
             get_accent_color: () => globalThis.__accent ?? (() => { throw new Error('no accent colour'); })()})};
-        export default {Widget, Actor, Button, Icon, BoxLayout, ThemeContext, Side: {TOP: 0, RIGHT: 1, BOTTOM: 2, LEFT: 3}};`,
+        export default {Widget, Actor, Button, Icon, BoxLayout, Bin, ThemeContext, Side: {TOP: 0, RIGHT: 1, BOTTOM: 2, LEFT: 3}};`,
     'gi://GObject': `
         export default {registerClass: (meta, klass) => klass ?? meta};`,
     'gi://Cogl': `
@@ -107,7 +137,11 @@ const STUBS = {
             EventType: {MOTION: 3, LEAVE: 5, SCROLL: 9, BUTTON_PRESS: 6,
                 TOUCH_BEGIN: 11, TOUCH_UPDATE: 12, TOUCH_END: 13, TOUCH_CANCEL: 14, TOUCHPAD_HOLD: 20},
             PickMode: {REACTIVE: 1},
-            EVENT_PROPAGATE: false,
+            EVENT_PROPAGATE: false, EVENT_STOP: true,
+            Orientation: {HORIZONTAL: 0, VERTICAL: 1},
+            AnimationMode: {EASE_OUT_QUAD: 3},
+            ScrollDirection: {UP: 0, DOWN: 1, SMOOTH: 4},
+            KEY_Up: 65362, KEY_Down: 65364,
         };`,
     'gi://Pango': `
         export default {WrapMode: {WORD_CHAR: 2}, EllipsizeMode: {NONE: 0, END: 3}};`,
@@ -126,7 +160,8 @@ const STUBS = {
             removeKeybinding: name => { delete globalThis.__keybindings[name]; },
             addKeybinding: (name, settings, flags, modes, handler) => { globalThis.__keybindings[name] = handler; },
         };
-        export const layoutManager = {getWorkAreaForMonitor: () => ({x: 0, y: 32, width: 1920, height: 1048})};`,
+        export const layoutManager = {getWorkAreaForMonitor: () => ({x: 0, y: 32, width: 1920, height: 1048}),
+            findIndexForActor: () => 0};`,
     'gi://Meta': `
         export default {KeyBindingFlags: {IGNORE_AUTOREPEAT: 1}};`,
     'resource:///org/gnome/shell/misc/config.js': `
@@ -146,7 +181,7 @@ const STUBS = {
         globalThis.__programs = {};
         globalThis.__files = {};
         export default {
-            PRIORITY_LOW: 300, PRIORITY_DEFAULT: 0, SOURCE_REMOVE: false,
+            PRIORITY_LOW: 300, PRIORITY_DEFAULT: 0, PRIORITY_DEFAULT_IDLE: 200, SOURCE_REMOVE: false,
             FileTest: {IS_EXECUTABLE: 1, IS_DIR: 2, EXISTS: 4},
             find_program_in_path: name => globalThis.__programs[name] ?? null,
             // __files: paths that exist; __fs: an in-memory file system with
@@ -187,6 +222,9 @@ const STUBS = {
             },
             timeout_add(priority, milliseconds, callback) {
                 const id = nextId++; timers.set(id, callback); globalThis.__delays[id] = milliseconds / 1000; return id;
+            },
+            idle_add(priority, callback) {
+                const id = nextId++; timers.set(id, callback); globalThis.__delays[id] = 0; return id;
             },
             source_remove(id) { timers.delete(id); },
             get_real_time: () => globalThis.__now * 1e6,

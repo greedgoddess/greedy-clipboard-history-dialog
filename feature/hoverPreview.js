@@ -152,7 +152,12 @@ export class HoverPreview {
         };
         const monitor = Main.layoutManager.findIndexForActor(this._menu.box);
         const workArea = Main.layoutManager.getWorkAreaForMonitor(monitor);
-        const {x, y} = placePreview(rect(item), rect(this._menu.box), {width, height}, workArea);
+        // [hover-preview:beside-quick-settings] With the quick settings
+        // beside the panel, the preview goes next to both, not over the card.
+        // See docs/hover-preview.md#hover-preview-beside-quick-settings
+        const row = this._menu.box.get_parent?.();
+        const panel = row?.has_style_class_name?.('greedy-quick-row') ? row : this._menu.box;
+        const {x, y} = placePreview(rect(item), rect(panel), {width, height}, workArea);
         this._overlay.set_position(Math.round(x), Math.round(y));
     }
 

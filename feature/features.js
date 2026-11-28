@@ -8,5 +8,7 @@
  *   largeSpacing      ./install.sh --with-large-spacing      (docs/large-spacing.md)
  *   gestures          ./install.sh --with-gestures           (docs/gestures.md)
  *   customAddins      ./install.sh --with-custom-addins      (docs/custom-addins.md)
+ *   quickSettings     ./install.sh --with-quick-settings     (docs/quick-settings.md)
+ *   earbuds           ./install.sh --with-earbuds            (docs/earbuds.md)
  */
-export const FEATURES = {passwordManagers: false, largeSpacing: false, gestures: false, customAddins: false};
+export const FEATURES = {passwordManagers: false, largeSpacing: false, gestures: false, customAddins: false, quickSettings: false, earbuds: false};

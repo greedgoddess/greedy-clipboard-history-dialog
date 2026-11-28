@@ -3,6 +3,35 @@
 Versions of this project. The Clipboard History release each build is based
 on is listed in the README under "Tested releases".
 
+## 1.6.0 — 2026-11-28
+
+- Quick settings beside the panel, optional and not installed by default
+  (`./install.sh --with-quick-settings`; then Preferences → Quick
+  settings): a second card beside the clipboard panel, as tall as the
+  panel, with sliders for screen brightness and volume, switches for
+  Wi-Fi, Bluetooth, the keyboard backlight and full screen (for the window
+  in use), and the custom add-ins you choose, as tiles. The tiles adapt to
+  the card's height: one wide while that is enough, wider when not. The
+  panel is placed as without the card; the card then goes to its right if
+  it fits on the screen, otherwise to its left. A handle folds the card
+  away; the choice is kept.
+- Earbuds group in the quick settings, optional and not installed by
+  default (`./install.sh --with-quick-settings --with-earbuds`): for
+  earbuds connected through EarPort, the battery level of each earbud and a
+  tile for each noise control mode (off, transparency, adaptive, noise
+  cancelling), with icons of its own.
+- Custom add-ins: each has its own **Shown** setting: as a button in the
+  panel, as a tile in the quick settings, or nowhere.
+- Glass look, optional and off by default (Preferences → **Glass look**,
+  with Large spacing): a lightly see-through panel with a fine outline, a
+  tab bar as one rounded strip, a borderless search field and quieter
+  buttons. The transparency can be set (0 to 60 %). What is behind the
+  panel is not blurred.
+- Large spacing: the tab bar, the search field and the buttons at the
+  bottom are equally wide.
+- Large spacing: emoji and symbols are a centred grid with each glyph
+  centred in its cell; kaomoji rows are centred.
+
 ## 1.5.0 — 2026-11-28
 
 - Custom add-ins, optional and not installed by default

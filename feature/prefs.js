@@ -50,6 +50,8 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
                 this._addCustomAddinsGroup(page, customAddins);
             if (passwordManagers || customAddins)
                 this._addShortcutTargetRow(page, passwordManagers, customAddins);
+            if (FEATURES.quickSettings)
+                this._addQuickSettingsGroup(page);
             if (FEATURES.gestures)
                 this._addGesturesGroup(page);
             this._addAboutGroup(page, passwordManagers);
@@ -110,6 +112,28 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
             });
             settings.bind('large-spacing', spacingRow, 'active', Gio.SettingsBindFlags.DEFAULT);
             group.add(spacingRow);
+            // [large-spacing:glass-preference] Only usable with Large spacing on.
+            // See docs/large-spacing.md#large-spacing-glass
+            const glassRow = new Adw.SwitchRow({
+                title: 'Glass look',
+                subtitle: 'With Large spacing: a lightly see-through panel with softer shapes and quieter buttons.',
+            });
+            settings.bind('glass-look', glassRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+            settings.bind('large-spacing', glassRow, 'sensitive', Gio.SettingsBindFlags.GET);
+            group.add(glassRow);
+            const transparencyRow = new Adw.SpinRow({
+                title: 'Glass look: transparency',
+                subtitle: 'Of the panel\'s background, in per cent. Text and icons stay solid.',
+                adjustment: new Gtk.Adjustment({lower: 0, upper: 60, step_increment: 5, page_increment: 10}),
+            });
+            settings.bind('glass-transparency', transparencyRow, 'value', Gio.SettingsBindFlags.DEFAULT);
+            const transparencyUsable = () => {
+                transparencyRow.sensitive = settings.get_boolean('large-spacing') && settings.get_boolean('glass-look');
+            };
+            settings.connect('changed::large-spacing', transparencyUsable);
+            settings.connect('changed::glass-look', transparencyUsable);
+            transparencyUsable();
+            group.add(transparencyRow);
         }
 
         // [update-notify:preference]
@@ -485,11 +509,25 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
         entry(general, 'Name', 'name');
         const enabledRow = new Adw.SwitchRow({
             title: 'Switched on',
-            subtitle: 'Can be chosen for the second shortcut press and, in Large spacing, gets a button.',
+            subtitle: 'Can be started: by the second shortcut press, and from where it is shown.',
         });
         enabledSwitch.bind_property('active', enabledRow, 'active',
             GObject.BindingFlags.BIDIRECTIONAL | GObject.BindingFlags.SYNC_CREATE);
         general.add(enabledRow);
+        // [custom-addins:place-preference] Where the add-in is shown.
+        // See docs/custom-addins.md#custom-addins-place
+        const placeRow = new Adw.ComboRow({
+            title: 'Shown',
+            subtitle: 'Wherever it is shown, it can be chosen for the second shortcut press.',
+            model: Gtk.StringList.new([
+                'In the panel, as a button (Large spacing)',
+                'In the quick settings, as a tile',
+                'Nowhere',
+            ]),
+            selected: Math.max(addins.ADDIN_PLACES.indexOf(addin.place), 0),
+        });
+        placeRow.connect('notify::selected', () => set('place', addins.ADDIN_PLACES[placeRow.selected]));
+        general.add(placeRow);
 
         // --- Its states ---------------------------------------------------
         // [custom-addins:states-preference] One list: the default state
@@ -661,6 +699,40 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
         view.add_top_bar(new Adw.HeaderBar());
         view.content = content;
         return new Adw.NavigationPage({title: addin.name, child: view});
+    }
+
+    /** [quick-settings:preference]
+     * The "Quick settings" group: the switch for the card beside the panel,
+     * whether it is folded away, and the earbuds group.
+     * See docs/quick-settings.md#quick-settings-preference */
+    _addQuickSettingsGroup(page) {
+        const settings = this.getSettings();
+        const group = new Adw.PreferencesGroup({
+            title: 'Quick settings',
+            description: 'A second card beside the clipboard panel, on the side away from the pointer: sliders for ' +
+                'screen brightness and volume, and switches for Wi-Fi, Bluetooth and the keyboard backlight. ' +
+                'Controls this computer does not have are left out.',
+        });
+        const row = (key, title, subtitle) => {
+            const switchRow = new Adw.SwitchRow({title, subtitle});
+            settings.bind(key, switchRow, 'active', Gio.SettingsBindFlags.DEFAULT);
+            group.add(switchRow);
+            return switchRow;
+        };
+        row('quick-settings', 'Quick settings beside the panel', 'Takes effect the next time the panel opens.');
+        const dependent = [
+            row('quick-settings-collapsed', 'Folded away',
+                'Only the handle shows. The handle on the card changes this too, and the choice is kept.'),
+        ];
+        // [earbuds:preference] See docs/earbuds.md#earbuds-install
+        if (FEATURES.earbuds) {
+            dependent.push(row('quick-settings-earbuds', 'Earbuds',
+                'While EarPort is running: the battery level of each earbud and a tile for each noise control mode.'));
+        }
+        for (const switchRow of dependent)
+            settings.bind('quick-settings', switchRow, 'sensitive', Gio.SettingsBindFlags.GET);
+        page._quickSettings = settings;    // Keep alive with the page
+        page.add(group);
     }
 
     /** Asks where to save, then writes the text there; done(error) gets a

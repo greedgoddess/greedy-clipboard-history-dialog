@@ -104,6 +104,48 @@
       <summary>Large spacing: larger tabs and icon buttons</summary>
     </key>
 
+    <!-- [large-spacing:glass-setting]
+         Added by Greedy Clipboard History Dialog. With Large spacing: a
+         lightly see-through panel with softer shapes.
+         See docs/large-spacing.md#large-spacing-glass -->
+    <key name="glass-look" type="b">
+      <default>false</default>
+      <summary>Glass look: light transparency and softer shapes (with Large spacing)</summary>
+    </key>
+
+    <!-- [large-spacing:glass-transparency]
+         Added by Greedy Clipboard History Dialog. How see-through the
+         panel's background is in the glass look, in per cent.
+         See docs/large-spacing.md#large-spacing-glass -->
+    <key name="glass-transparency" type="i">
+      <range min="0" max="60"/>
+      <default>25</default>
+      <summary>Glass look: transparency of the panel's background, in per cent</summary>
+    </key>
+
+    <!-- [quick-settings:settings]
+         Added by Greedy Clipboard History Dialog. Quick settings beside the
+         panel (only when installed with the quick settings option): whether they are
+         shown, and whether the card is folded away (kept between sessions).
+         See docs/quick-settings.md#quick-settings-settings -->
+    <key name="quick-settings" type="b">
+      <default>false</default>
+      <summary>Quick settings beside the panel</summary>
+    </key>
+    <key name="quick-settings-collapsed" type="b">
+      <default>false</default>
+      <summary>Quick settings: folded away</summary>
+    </key>
+
+    <!-- [earbuds:setting]
+         Added by Greedy Clipboard History Dialog. The earbuds column in the
+         quick settings, for EarPort (only when installed with the earbuds
+         option). See docs/earbuds.md#earbuds-install -->
+    <key name="quick-settings-earbuds" type="b">
+      <default>false</default>
+      <summary>Quick settings: earbuds column (EarPort)</summary>
+    </key>
+
     <!-- [update-notify:settings]
          Added by Greedy Clipboard History Dialog. Update notifications; the
          installer sets developer-mode and checkout-path.

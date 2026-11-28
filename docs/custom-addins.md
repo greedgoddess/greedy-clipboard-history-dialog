@@ -32,6 +32,7 @@ field is saved when you press Enter or its check mark.
 | Command | The program and its arguments. Quotes work as in a terminal; pipes, variables and `>` do not (see [command](#custom-addins-command)). |
 | Keyboard shortcut | `<Super><Shift>n` or `Super+Shift+N` (see [shortcut](#custom-addins-shortcut)). |
 | Keep the panel open | For a command that opens no window: the panel stays. |
+| Shown | Where the add-in is shown: as a button in the panel (Large spacing), as a tile in the quick settings, or nowhere ([below](#custom-addins-place)). |
 | Window to place | Part of the window's class, app ID or title; `*` for any window; empty if the add-in opens no window. Use [Identify a window](#window-identifier-listen) to find it. |
 | Icon | An icon name from the icon theme (for example `audio-headphones-symbolic`), an app ID (for example `org.gnome.Calculator`), or an icon file, for the button in Large spacing. The button in the field chooses a file (see [icon files](#custom-addins-icon-store)). |
 | Process name | If given, the button is greyed out with a red dot while no process of that name runs. |
@@ -186,6 +187,23 @@ states. **Add state** adds a row in place; each state is titled with its
 number and the text it looks for, and holds its text, icon, accent colour
 switch, a command instead of the default, and its remove button. A new
 add-in opens its page right away.
+
+<a id="custom-addins-place"></a>
+<a id="custom-addins-place-preference"></a>
+<a id="large-spacing-addin-place"></a>
+## `custom-addins:place`, `custom-addins:place-preference`, `large-spacing:addin-place`
+
+Each add-in has its own **Shown** setting, on its page (the field `place`):
+
+| Shown | Field | Where |
+|---|---|---|
+| In the panel, as a button | `row` | Large spacing's row at the bottom of the panel. What an add-in gets if nothing is chosen. |
+| In the quick settings, as a tile | `quick` | The [quick settings](quick-settings.md) card, after the switches. While the quick settings are switched off or not installed, it is a button in the row instead, so it does not vanish. |
+| Nowhere | `none` | Not shown. |
+
+Wherever it is shown, an enabled add-in can be chosen for the second
+shortcut press. `shownIn()` decides this for both places; password managers
+are always buttons in the row. The field is part of an export.
 
 <a id="custom-addins-availability"></a>
 <a id="custom-addins-command"></a>

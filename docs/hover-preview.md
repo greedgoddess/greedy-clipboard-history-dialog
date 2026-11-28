@@ -88,4 +88,10 @@ By hand:
 3. Image entries and the Emoji, Kaomoji and Symbols tabs show no preview.
 4. With the panel near the right edge of the screen, the preview appears on
    the panel's left.
-5. Works the same with Large spacing on and off.
+5. Works the same with Large spacing on and off.<a id="hover-preview-beside-quick-settings"></a>
+`hover-preview:beside-quick-settings`: with the
+[quick settings](quick-settings.md) shown beside the panel, the preview is
+placed next to the panel and the card together, so it does not cover the
+card.
+
+

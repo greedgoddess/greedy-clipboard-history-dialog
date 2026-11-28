@@ -111,6 +111,8 @@ MANUAL_CHECKS=(
     "Password managers (1Password)|docs/password-managers.md#testing"
     "Gestures|docs/gestures.md#testing"
     "Custom add-ins|docs/custom-addins.md#testing"
+    "Quick settings|docs/quick-settings.md#testing"
+    "Earbuds (EarPort)|docs/earbuds.md#testing"
 )
 
 entry="$(mktemp)"

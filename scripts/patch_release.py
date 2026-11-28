@@ -26,7 +26,7 @@ SCHEMA_PATH = '/org/gnome/shell/extensions/greedy-clipboard-history-dialog/'
 NAME = 'Greedy Clipboard History Dialog'
 URL = 'https://github.com/greedgoddess/greedy-clipboard-history-dialog'
 FEATURE_FILES = ['extension.js', 'prefs.js', 'features.js', 'cursorFollow.js', 'updateNotifier.js',
-                 'hoverPreview.js', 'hoverPreview.css', 'privateHistory.js', 'clearAtLogin.js', 'gestures.js', 'customAddins.js', 'windowIdentifier.js', 'passwordManagerSwitch.js', 'passwordManagers.js',
+                 'hoverPreview.js', 'hoverPreview.css', 'privateHistory.js', 'clearAtLogin.js', 'gestures.js', 'addinIcons.js', 'quickSettings.js', 'quickSettings.css', 'quickControls.js', 'earbuds.js', 'earbuds-left-symbolic.svg', 'earbuds-right-symbolic.svg', 'earbuds-mode-off-symbolic.svg', 'earbuds-mode-transparency-symbolic.svg', 'earbuds-mode-adaptive-symbolic.svg', 'earbuds-mode-anc-symbolic.svg', 'customAddins.js', 'windowIdentifier.js', 'passwordManagerSwitch.js', 'passwordManagers.js',
                  'roundedCorners.js', 'largeSpacing.js',
                  'largeSpacing.css']
 

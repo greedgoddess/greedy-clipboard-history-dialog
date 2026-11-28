@@ -40,8 +40,22 @@
 .greedy-large-spacing .clipboard-history-tabbar,
 .greedy-spacing-buttons {
     spacing: 3px;
-    margin: 1px 3px;
+    margin: 1px 6px;        /* The same side margin as the search field */
     padding: 0;
+}
+
+/* [large-spacing:same-width] The rows of the tab bar, the search field and
+ * the buttons have no side padding of their own, so the three are equally
+ * wide; the line above the buttons is as wide as they are.
+ * See docs/large-spacing.md#large-spacing-same-width */
+.greedy-spacing-flush-row {
+    padding-left: 0;
+    padding-right: 0;
+}
+
+.greedy-large-spacing .popup-separator-menu-item {
+    padding-left: 6px;
+    padding-right: 6px;
 }
 
 .greedy-large-spacing .clipboard-history-tab,
@@ -128,24 +142,41 @@
     color: rgba(200, 200, 200, 1);
 }
 
-/* Emoji and symbols: 26 px, 1.3 × the original's 20 px; the largest size at
- * which the original's 8 emoji (10 symbols) per row fit the panel next to
- * its scroll bar (30 px cut the last one off). The buttons take their
- * natural width and line up from the left (largeSpacing.js stops them from
- * being spread over the row); the rows have narrow margins. */
+/* [large-spacing:emoji-grid] Emoji and symbols: a grid of cells of one
+ * fixed width, the glyph centred in each. 8 emoji per row in 37 px cells
+ * (310 px with the 2 px between cells) and 10 symbols per row in 29 px cells
+ * (308 px; class greedy-spacing-narrow-cells, glyphs a little smaller so the
+ * widest still fit their cell). Both leave room for the list's scroll bar;
+ * largeSpacing.js centres the grid. Emoji are 26 px, 1.3 × the original's
+ * 20 px. See docs/large-spacing.md#large-spacing-emoji-rows */
 .greedy-large-spacing .clipboard-history-emoji-row {
     spacing: 2px;
-    padding: 1px 2px;
+    padding: 1px 0;
 }
 
 .greedy-large-spacing .clipboard-history-emoji-button {
     font-size: 26px;
     min-width: 0;
-    padding: 1px;
+    width: 37px;
+    padding: 3px 0;
+    border-radius: 8px;
 }
 
+.greedy-large-spacing .greedy-spacing-narrow-cells .clipboard-history-emoji-button {
+    width: 29px;
+    font-size: 24px;
+}
+
+/* Category names line up with the grid's left edge, with more room above
+ * than below, so each name belongs to the rows under it. */
+.greedy-large-spacing .clipboard-history-category-label {
+    padding: 10px 8px 3px 8px;
+}
+
+/* Kaomoji differ in width: each row is centred (largeSpacing.js). */
 .greedy-large-spacing .clipboard-history-kaomoji-button {
     font-size: 13px;
+    border-radius: 8px;
 }
 
 /* Icons in the button row: the same size as the tab icons. */
@@ -178,4 +209,102 @@
  * See docs/large-spacing.md#large-spacing-state-accent */
 .greedy-spacing-icon.greedy-spacing-accent-parts {
     warning-color: -st-accent-color;
+}
+
+/* [large-spacing:glass] The glass look (setting 'glass-look'; the panel's box
+ * then also has the class greedy-glass): a lightly see-through panel with a
+ * fine outline and a soft shadow, a tab bar that is one rounded strip with
+ * the chosen tab raised, a borderless search field, rounded rows, and quiet
+ * buttons. Greys with transparency throughout, so it fits a dark and a light
+ * style; the panel's own background colour is set by largeSpacing.js.
+ * See docs/large-spacing.md#large-spacing-glass */
+.popup-menu-content.greedy-glass {
+    border: 1px solid rgba(160, 160, 160, 0.28);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+/* The tab bar: one strip, the chosen tab a lighter pill in it (no colour). */
+.greedy-glass .clipboard-history-tabbar {
+    background-color: rgba(128, 128, 128, 0.14);
+    border-radius: 11px;
+    padding: 3px;
+    margin: 2px 6px 4px 6px;
+    spacing: 2px;
+}
+
+.greedy-glass .clipboard-history-tab {
+    border-radius: 8px;
+    padding: 5px 0;
+    font-weight: normal;
+}
+
+.greedy-glass .clipboard-history-tab:hover {
+    background-color: rgba(128, 128, 128, 0.16);
+}
+
+.greedy-glass .clipboard-history-tab:checked {
+    background-color: rgba(160, 160, 160, 0.34);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+/* The search field: filled, without an outline. */
+.greedy-glass .clipboard-history-search {
+    background-color: rgba(128, 128, 128, 0.16);
+    border-radius: 10px;
+    border-color: transparent;
+}
+
+/* Entries: rounded, with a soft highlight under the pointer or the keys. */
+.greedy-glass .clipboard-history-item {
+    border-radius: 9px;
+}
+
+.greedy-glass .clipboard-history-item:hover,
+.greedy-glass .clipboard-history-item:focus,
+.greedy-glass .clipboard-history-item:selected {
+    background-color: rgba(128, 128, 128, 0.18);
+}
+
+/* Pin and delete: round, and quiet until pointed at. */
+.greedy-glass .clipboard-history-icon-button {
+    border-radius: 99px;
+    color: rgba(150, 150, 150, 0.85);
+}
+
+.greedy-glass .clipboard-history-icon-button:hover {
+    background-color: rgba(128, 128, 128, 0.22);
+}
+
+.greedy-glass .clipboard-history-icon-button:checked {
+    color: #f5c211;
+}
+
+.greedy-glass .popup-separator-menu-item-separator {
+    background-color: rgba(128, 128, 128, 0.22);
+}
+
+/* The bottom buttons: filled, without an outline. */
+.greedy-glass .greedy-spacing-buttons {
+    spacing: 5px;
+    margin: 2px 6px;
+}
+
+.greedy-glass .greedy-spacing-button {
+    background-color: rgba(128, 128, 128, 0.16);
+    border-color: transparent;
+    border-radius: 11px;
+}
+
+.greedy-glass .greedy-spacing-button:hover,
+.greedy-glass .greedy-spacing-button:focus {
+    background-color: rgba(128, 128, 128, 0.28);
+}
+
+.greedy-glass .greedy-spacing-button:active {
+    background-color: rgba(128, 128, 128, 0.4);
+}
+
+.greedy-glass .clipboard-history-emoji-button,
+.greedy-glass .clipboard-history-kaomoji-button {
+    border-radius: 9px;
 }

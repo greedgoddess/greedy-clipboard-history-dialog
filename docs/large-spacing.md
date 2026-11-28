@@ -25,7 +25,7 @@ and switched on (Preferences → Cursor-Follow → **Large spacing**):
 </p>
 <p align="center">
   <img src="images/large-spacing-images.png" alt="The Images tab" width="150">
-  <img src="images/large-spacing-emoji.png" alt="The Emoji tab, eight emoji per row, lined up from the left" width="150">
+  <img src="images/large-spacing-emoji.png" alt="The Emoji tab, eight emoji per row" width="150">
   <img src="images/large-spacing-symbols.png" alt="The Symbols tab" width="150">
   <img src="images/large-spacing-kaomoji.png" alt="The Kaomoji tab" width="150">
   <br><sub>Images · Emoji · Symbols · Kaomoji</sub>
@@ -134,6 +134,55 @@ The name stays as the tab's accessible name, for screen readers, and comes
 back as the label when large spacing is switched off. A tab with a name not in
 the table keeps its text.
 
+<a id="large-spacing-addins-elsewhere"></a>
+`large-spacing:addins-elsewhere`: a custom add-in that is shown as a tile in
+the quick settings, or nowhere, gets no button in the row
+([where add-ins are shown](custom-addins.md#custom-addins-place)).
+
+<a id="large-spacing-same-width"></a>
+## `large-spacing:same-width`
+
+The tab bar, the search field and the row of buttons are equally wide, and
+the line above the buttons is as wide as they are. Each of the three sits in
+a row of the menu; the rows lose their side padding (class
+`greedy-spacing-flush-row`, set and removed with Large spacing), and the tab
+bar, the search field and the buttons have the same 6 px side margin.
+
+<a id="large-spacing-glass"></a>
+<a id="large-spacing-glass-setting"></a>
+<a id="large-spacing-glass-preference"></a>
+<a id="large-spacing-glass-background"></a>
+<a id="large-spacing-glass-transparency"></a>
+## `large-spacing:glass`, `large-spacing:glass-setting`, `large-spacing:glass-preference`, `large-spacing:glass-background`, `large-spacing:glass-transparency`
+
+**Glass look** is an optional look for the Large spacing panel, off by
+default (setting `glass-look`; the switch sits under **Large spacing** and
+can only be used while that is on). It changes looks only, no sizes of the
+panel and no behaviour:
+
+- the panel's background is see-through, with a fine outline and a soft
+  shadow; text and icons stay solid. How much is set with **Glass look:
+  transparency** (setting `glass-transparency`, 0 to 60 per cent, 25 to
+  start with);
+- the tab bar is one rounded strip, the chosen tab a lighter pill in it
+  instead of the blue highlight;
+- the search field and the buttons at the bottom are filled and have no
+  outline;
+- entries are rounded and get a soft highlight; pin and delete are round
+  and quiet until pointed at.
+
+The styles are the `.greedy-glass` rules at the end of
+`feature/largeSpacing.css`; they use greys with transparency, so they fit a
+dark and a light style. The panel's background is the theme's own colour
+with the transparency added (`glassBackground()`): it is read from the
+panel before the look is applied, each time Large spacing is applied. If
+the colour cannot be read, the background stays solid and the rest of the
+look still applies.
+
+What is behind the panel is **not blurred**: that needs an effect drawn by
+GNOME Shell behind the panel, clipped to its rounded corners, which is not
+part of this look.
+
 <a id="large-spacing-corners"></a>
 ## `large-spacing:corners`
 
@@ -231,6 +280,7 @@ little height. The tabs keep the original's highlight for the selected tab.
 
 <a id="large-spacing-layout"></a>
 <a id="large-spacing-emoji-rows"></a>
+<a id="large-spacing-emoji-grid"></a>
 ## `large-spacing:layout`
 
 All sizes are fixed in `feature/largeSpacing.css`; nothing is measured or
@@ -244,7 +294,8 @@ adjusted while the extension runs. Large spacing adds the class
 | Tab bar and button row | the same format: buttons 38 px tall (24 px icons, 7 px above and below), 8 px corners, 3 px apart, same hover colours |
 | Clipboard entries | text 1.25 × normal; 5 px above and below it, 10 px at the sides; 24 px pin and delete icons, the delete icon in the same grey as the star when off |
 | Search field | nearly as wide as the list below (its row loses its side padding; 6 px margin at each side); text the same size as the list's (1.25 em), 24 px clear icon |
-| Emoji and symbols | 26 px, 1.3 × the original: the largest that fits the original's 8 (symbols 10) per row; natural width, lined up from the left in each category instead of spread over the row |
+| Emoji and symbols | a centred grid of fixed cells, the glyph centred in each: 8 emoji per row (26 px glyphs, 37 px cells), 10 symbols per row (24 px glyphs, 29 px cells); a short last row stays in the grid's columns |
+| Kaomoji | each row centred |
 | Kaomoji | 13 px |
 | Corner radius | panel 15 px; password manager search windows 18 px, which looks the same |
 
@@ -282,7 +333,7 @@ By hand, on a GNOME desktop (with a touch screen if available):
    cleared except pinned entries, as before. With nothing to clear, and on
    the Emoji, Kaomoji and Symbols tabs, the trash can is hidden.
 4. On the Emoji and Symbols tabs, every row fits the panel without being cut
-   off on the right, and the emoji line up from the left in each category.
+   off on the right, and the emoji form a centred grid in each category.
 5. With the password manager integration installed and 1Password enabled: a
    1Password button comes first and opens Quick Access where the panel was.
    With 1Password not running, its icon is greyed out with a small red dot,

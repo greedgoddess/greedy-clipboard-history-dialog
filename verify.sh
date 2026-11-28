@@ -79,6 +79,22 @@ else
 fi
 
 say
+say "== Quick settings =="
+if grep -q 'quickSettings: true' "$INSTALL_DIR/features.js" 2>/dev/null; then
+    say "Installed; $([[ "$(dconf read "${SETTINGS_PATH}quick-settings" 2>/dev/null)" == true ]] && echo On || echo "Off (Preferences → Quick settings)")"
+else
+    say "Not installed (./install.sh --with-quick-settings adds them)"
+fi
+
+say
+say "== Earbuds =="
+if grep -q 'earbuds: true' "$INSTALL_DIR/features.js" 2>/dev/null; then
+    say "Installed; $([[ "$(dconf read "${SETTINGS_PATH}quick-settings-earbuds" 2>/dev/null)" == true ]] && echo On || echo "Off (Preferences → Quick settings → Earbuds)")"
+else
+    say "Not installed (./install.sh --with-quick-settings --with-earbuds adds them)"
+fi
+
+say
 say "== Gestures =="
 if grep -q 'gestures: true' "$INSTALL_DIR/features.js" 2>/dev/null; then
     say "Installed; three-finger tap: $(dconf read "${SETTINGS_PATH}gesture-touchscreen-tap" 2>/dev/null || echo false); three-finger hold: $(dconf read "${SETTINGS_PATH}gesture-touchpad-hold" 2>/dev/null || echo false)"

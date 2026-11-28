@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import St from 'gi://St';
-const {LargeSpacing, appIcon, marksAccentParts, accentStyle, accentColour, STATE_FOLLOW_UP_MS, TAB_ICONS, findMenuActions, orderButtons} = await import('../../feature/largeSpacing.js');
+import Clutter from 'gi://Clutter';
+const {LargeSpacing, appIcon, WIDE_GRID_COLUMNS, glassBackground, GLASS_TRANSPARENCY_DEFAULT, marksAccentParts, accentStyle, accentColour, STATE_FOLLOW_UP_MS, TAB_ICONS, findMenuActions, orderButtons} = await import('../../feature/largeSpacing.js');
 
 globalThis.global = {...globalThis.global, stage: {}};
 
@@ -42,6 +43,7 @@ function fakeMenu() {
 const fakeSettings = values => ({
     handlers: {},
     get_boolean: key => values[key],
+    get_int: key => values[key],
     connect(signal, handler) { (this.handlers[signal] ??= []).push(handler); return 1; },
     disconnect() {},
     set(key, value) { values[key] = value; (this.handlers[`changed::${key}`] ?? []).forEach(h => h()); },
@@ -362,6 +364,7 @@ test("the search field's row gets the full-width class, and loses it again", () 
     const settings = fakeSettings({'large-spacing': true, 'password-managers': []});
     const mode = new LargeSpacing(menu, settings, 'css', () => null);
     assert.ok(searchRow.has_style_class_name('greedy-spacing-search-row'));
+    assert.ok(searchRow.has_style_class_name('greedy-spacing-flush-row'), 'no side padding, like the other rows');
     settings.set('large-spacing', false);
     assert.ok(!searchRow.has_style_class_name('greedy-spacing-search-row'));
     mode.destroy();
@@ -402,4 +405,74 @@ test("accent style: the system's colour written out, on the marked parts or the 
     globalThis.__accent = undefined;
     assert.equal(accentColour(), null, 'not available: left to the stylesheet keyword');
     assert.equal(accentStyle(true, true), 'warning-color: -st-accent-color;');
+});
+
+test('glass look: classes and a see-through background while switched on, gone when off', async () => {
+    const {menu, box} = fakeMenu();
+    box.get_theme_node = () => ({get_background_color: () => ({red: 54, green: 54, blue: 58, alpha: 255})});
+    const settings = fakeSettings({'large-spacing': true, 'glass-look': true, 'password-managers': []});
+    const mode = new LargeSpacing(menu, settings, 'css', () => null);
+    await tick();
+    assert.ok(box.has_style_class_name('greedy-glass'));
+    assert.equal(box.style, 'background-color: rgba(54, 54, 58, 0.75);', 'the default transparency');
+    settings.set('glass-transparency', 40);
+    await tick();
+    assert.equal(box.style, 'background-color: rgba(54, 54, 58, 0.6);', 'the chosen transparency');
+    settings.set('glass-look', false);
+    await tick();
+    assert.ok(!box.has_style_class_name('greedy-glass'), 'switched off: the look goes');
+    assert.equal(box.style ?? null, null);
+    assert.ok(box.has_style_class_name('greedy-large-spacing'), 'Large spacing itself stays');
+    mode.destroy();
+});
+
+test('glass look: without a readable theme colour the background stays solid', async () => {
+    const {menu, box} = fakeMenu();
+    const mode = new LargeSpacing(menu, fakeSettings({'large-spacing': true, 'glass-look': true, 'password-managers': []}), 'css', () => null);
+    await tick();
+    assert.ok(box.has_style_class_name('greedy-glass'));
+    assert.equal(box.style ?? null, null);
+    assert.equal(glassBackground(null), null);
+    assert.equal(glassBackground({red: 300, green: 0, blue: 0}), null);
+    assert.equal(GLASS_TRANSPARENCY_DEFAULT, 25);
+    assert.equal(glassBackground({red: 250.4, green: 250, blue: 250}, 50), 'background-color: rgba(250, 250, 250, 0.5);');
+    assert.equal(glassBackground({red: 0, green: 0, blue: 0}, 95), 'background-color: rgba(0, 0, 0, 0.4);', 'never more than 60 %');
+    mode.destroy();
+});
+
+test('emoji and symbols: a centred grid, narrower cells for many columns; kaomoji rows centred', () => {
+    const {menu, box} = fakeMenu();
+    const grid = (columns, rowLengths) => {
+        const actor = new St.Actor();
+        for (const length of rowLengths) {
+            const row = new St.Actor({style_class: 'clipboard-history-emoji-row'});
+            for (let i = 0; i < Math.min(length, columns); i++)
+                row.add_child(new St.Button({style_class: 'clipboard-history-emoji-button', label: 'x', x_expand: true}));
+            actor.add_child(row);
+        }
+        box.add_child(actor);
+        return actor;
+    };
+    const emoji = grid(8, [8, 3]);
+    const symbols = grid(10, [10, 4]);
+    const flow = new St.Actor();
+    const kaomojiRow = new St.Actor({style_class: 'clipboard-history-emoji-row'});
+    kaomojiRow.add_child(new St.Button({style_class: 'clipboard-history-kaomoji-button', label: '(^_^)'}));
+    flow.add_child(kaomojiRow);
+    box.add_child(flow);
+
+    const settings = fakeSettings({'large-spacing': true, 'password-managers': []});
+    const mode = new LargeSpacing(menu, settings, 'css', () => null);
+    const narrow = actor => actor.children.map(row => row.has_style_class_name('greedy-spacing-narrow-cells'));
+    assert.equal(WIDE_GRID_COLUMNS, 8);
+    assert.equal(emoji.x_align, Clutter.ActorAlign.CENTER, 'the grid is centred');
+    assert.deepEqual(narrow(emoji), [false, false]);
+    assert.deepEqual(narrow(symbols), [true, true], 'the short last row too: it stays in the columns');
+    assert.equal(kaomojiRow.x_align, Clutter.ActorAlign.CENTER, 'each kaomoji row is centred');
+    assert.notEqual(flow.x_align, Clutter.ActorAlign.CENTER);
+    settings.set('large-spacing', false);
+    assert.notEqual(emoji.x_align, Clutter.ActorAlign.CENTER, 'put back when switched off');
+    assert.notEqual(kaomojiRow.x_align, Clutter.ActorAlign.CENTER);
+    assert.deepEqual(narrow(symbols), [false, false]);
+    mode.destroy();
 });

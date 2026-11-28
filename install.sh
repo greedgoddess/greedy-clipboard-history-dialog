@@ -14,6 +14,8 @@
 # matching --without-… flag; without either flag, a machine keeps what it has:
 #   --with-custom-addins      commands and shortcuts of your own, from the panel
 #   --with-gestures           three-finger tap and hold gestures
+#   --with-quick-settings     sliders and switches beside the panel
+#   --with-earbuds            earbuds column in the quick settings (EarPort)
 #   --with-password-managers  password manager integration (third-party
 #                             apps; 1Password for now). --with-1password and
 #                             --without-1password are older names for it.
@@ -46,6 +48,16 @@ usage() {
     say "              own, started from the panel; defined in the preferences"
     say "  --without-custom-addins"
     say "              leave custom add-ins out (the default; your definitions are kept)"
+    say "  --with-quick-settings"
+    say "              include the quick settings beside the panel: brightness and"
+    say "              volume sliders, Wi-Fi, Bluetooth and keyboard backlight switches"
+    say "  --without-quick-settings"
+    say "              leave the quick settings out (the default)"
+    say "  --with-earbuds"
+    say "              include the earbuds column in the quick settings, for EarPort"
+    say "              (third-party; needs --with-quick-settings)"
+    say "  --without-earbuds"
+    say "              leave the earbuds column out (the default)"
     say "  --with-gestures"
     say "              include the gestures: three-finger tap (touchscreen) and hold"
     say "              (touchpad) to open the panel; each switched on in the preferences"
@@ -73,6 +85,8 @@ WITH_PASSWORD_MANAGERS="$(grep -qE '(passwordManagers|quickAccess): true' "$INST
 WITH_LARGE_SPACING="$(grep -qE '(largeSpacing|touchMode): true' "$INSTALL_DIR/features.js" 2>/dev/null && echo true || echo false)"
 WITH_GESTURES="$(grep -q 'gestures: true' "$INSTALL_DIR/features.js" 2>/dev/null && echo true || echo false)"
 WITH_CUSTOM_ADDINS="$(grep -q 'customAddins: true' "$INSTALL_DIR/features.js" 2>/dev/null && echo true || echo false)"
+WITH_QUICK_SETTINGS="$(grep -q 'quickSettings: true' "$INSTALL_DIR/features.js" 2>/dev/null && echo true || echo false)"
+WITH_EARBUDS="$(grep -q 'earbuds: true' "$INSTALL_DIR/features.js" 2>/dev/null && echo true || echo false)"
 other_args=()
 for arg in "$@"; do
     case "$arg" in
@@ -83,6 +97,10 @@ for arg in "$@"; do
         --without-password-managers|--without-1password) WITH_PASSWORD_MANAGERS=false ;;
         --with-custom-addins) WITH_CUSTOM_ADDINS=true ;;
         --without-custom-addins) WITH_CUSTOM_ADDINS=false ;;
+        --with-quick-settings) WITH_QUICK_SETTINGS=true ;;
+        --without-quick-settings) WITH_QUICK_SETTINGS=false ;;
+        --with-earbuds) WITH_EARBUDS=true ;;
+        --without-earbuds) WITH_EARBUDS=false ;;
         --with-gestures) WITH_GESTURES=true ;;
         --without-gestures) WITH_GESTURES=false ;;
         --with-large-spacing) WITH_LARGE_SPACING=true ;;
@@ -91,6 +109,10 @@ for arg in "$@"; do
     esac
 done
 parse_common_options "${other_args[@]+"${other_args[@]}"}"
+# The earbuds column is part of the quick settings' card.
+if [[ "$WITH_EARBUDS" == true && "$WITH_QUICK_SETTINGS" != true ]]; then
+    fail "The earbuds column needs the quick settings: add --with-quick-settings, or leave it out with --without-earbuds."
+fi
 
 # ---- Checks before anything is changed -------------------------------------
 
@@ -169,7 +191,7 @@ cp -a -- "$BUILT_DIR/." "$STAGE_DIR/"
 # docs/large-spacing.md#large-spacing-install-option
 cat > "$STAGE_DIR/features.js" <<FEATURES
 // Written by install.sh; see feature/features.js.
-export const FEATURES = {passwordManagers: $WITH_PASSWORD_MANAGERS, largeSpacing: $WITH_LARGE_SPACING, gestures: $WITH_GESTURES, customAddins: $WITH_CUSTOM_ADDINS};
+export const FEATURES = {passwordManagers: $WITH_PASSWORD_MANAGERS, largeSpacing: $WITH_LARGE_SPACING, gestures: $WITH_GESTURES, customAddins: $WITH_CUSTOM_ADDINS, quickSettings: $WITH_QUICK_SETTINGS, earbuds: $WITH_EARBUDS};
 FEATURES
 if [[ "$WITH_GESTURES" != true ]]; then
     rm -f -- "$STAGE_DIR/gestures.js"
@@ -185,6 +207,14 @@ if [[ "$WITH_CUSTOM_ADDINS" != true ]]; then
 fi
 if [[ "$WITH_LARGE_SPACING" != true ]]; then
     rm -f -- "$STAGE_DIR/largeSpacing.js" "$STAGE_DIR/largeSpacing.css"
+fi
+# [earbuds:install-option] See docs/earbuds.md#earbuds-install
+if [[ "$WITH_EARBUDS" != true ]]; then
+    rm -f -- "$STAGE_DIR/earbuds.js" "$STAGE_DIR"/earbuds-*-symbolic.svg
+fi
+# [quick-settings:install-option] See docs/quick-settings.md#quick-settings-install-option
+if [[ "$WITH_QUICK_SETTINGS" != true ]]; then
+    rm -f -- "$STAGE_DIR/quickSettings.js" "$STAGE_DIR/quickSettings.css" "$STAGE_DIR/quickControls.js"
 fi
 
 # ---- Swap the installed copy -----------------------------------------------
@@ -256,6 +286,12 @@ if [[ -n "$old_quick_access" ]]; then
         dconf write "${SETTINGS_PATH}shortcut-password-manager" "'1password'"
     fi
     dconf reset "${SETTINGS_PATH}quick-access"
+fi
+if [[ "$WITH_QUICK_SETTINGS" != true ]]; then
+    dconf write "${SETTINGS_PATH}quick-settings" false
+fi
+if [[ "$WITH_EARBUDS" != true ]]; then
+    dconf write "${SETTINGS_PATH}quick-settings-earbuds" false
 fi
 if [[ "$WITH_GESTURES" != true ]]; then
     dconf write "${SETTINGS_PATH}gesture-touchscreen-tap" false
@@ -329,6 +365,8 @@ else
 fi
 say "Password manager integration: $([[ "$WITH_PASSWORD_MANAGERS" == true ]] && echo "installed (switch password managers on in Preferences → Password managers)" || echo "not installed (add it with --with-password-managers)")"
 say "Custom add-ins: $([[ "$WITH_CUSTOM_ADDINS" == true ]] && echo "installed (define them in Preferences → Custom add-ins)" || echo "not installed (add them with --with-custom-addins)")"
+say "Quick settings: $([[ "$WITH_QUICK_SETTINGS" == true ]] && echo "installed (switch them on in Preferences → Quick settings)" || echo "not installed (add them with --with-quick-settings)")"
+say "Earbuds: $([[ "$WITH_EARBUDS" == true ]] && echo "installed (switch the column on in Preferences → Quick settings)" || echo "not installed (add them with --with-earbuds)")"
 say "Gestures: $([[ "$WITH_GESTURES" == true ]] && echo "installed (switch them on in Preferences → Keyboard Shortcut and Gestures)" || echo "not installed (add them with --with-gestures)")"
 say "Large spacing: $([[ "$WITH_LARGE_SPACING" == true ]] && echo "installed (switch it on in Preferences → Cursor-Follow)" || echo "not installed (add it with --with-large-spacing)")"
 say "Notifications: $([[ "$(dconf read "${SETTINGS_PATH}update-notifications")" == true ]] && echo on || echo off) (Preferences → Cursor-Follow)"

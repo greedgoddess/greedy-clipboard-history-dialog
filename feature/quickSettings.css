@@ -1,0 +1,166 @@
+/* quickSettings.css — styles for the quick settings beside the clipboard panel;
+ * loaded only while the extension runs with the quick settings installed.
+ * Widths of the sliders and tiles are set in quickSettings.js; the card is as
+ * tall as the panel, and the two sliders share its height.
+ * See docs/quick-settings.md#quick-settings-card
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later */
+
+/* [quick-settings:row] The row is as large as the panel's box; the card is
+ * drawn beside the box by quickSettings.js (ROW_GAP is the gap between them).
+ * See docs/quick-settings.md#quick-settings-attach */
+.greedy-quick-row {
+    padding: 0;
+}
+
+/* [quick-settings:card-style] The card: the panel's look. Its background
+ * colour is set by quickSettings.js from the panel's own; the colour here is
+ * only used if that cannot be read. The controls sit in an inner box with
+ * the padding, so the handle can reach the card's edge.
+ * See docs/quick-settings.md#quick-settings-card */
+.greedy-quick-card {
+    background-color: rgba(54, 54, 58, 0.96);
+    border: 1px solid rgba(160, 160, 160, 0.28);
+    border-radius: 15px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.greedy-quick-content {
+    padding: 14px;         /* With the border: CARD_EDGE in quickSettings.js */
+    spacing: 12px;         /* TILE_GAP in quickSettings.js */
+}
+
+/* [quick-settings:handle] The handle that folds the card away: a strip on
+ * the card's outer edge, part of the same shape and as tall as it. Folded
+ * away, the card is only this strip.
+ * See docs/quick-settings.md#quick-settings-collapse */
+.greedy-quick-handle {
+    width: 22px;
+    padding: 0;
+    border-radius: 14px;
+    background-color: rgba(128, 128, 128, 0.12);
+}
+
+.greedy-quick-handle:hover,
+.greedy-quick-handle:focus {
+    background-color: rgba(128, 128, 128, 0.3);
+}
+
+.greedy-quick-handle:active {
+    background-color: rgba(128, 128, 128, 0.42);
+}
+
+.greedy-quick-handle-icon {
+    icon-size: 16px;
+    color: rgba(190, 190, 190, 0.9);
+}
+
+.greedy-quick-column {
+    spacing: 12px;         /* TILE_GAP in quickSettings.js */
+}
+
+/* [quick-settings:slider-style] A tall slider: a soft track, a light fill
+ * growing from the bottom, the icon at its foot in a colour that reads on
+ * both. See docs/quick-settings.md#quick-settings-sliders */
+.greedy-quick-slider {
+    background-color: rgba(128, 128, 128, 0.22);
+    border-radius: 14px;
+    min-height: 100px;
+}
+
+.greedy-quick-slider:hover,
+.greedy-quick-slider:focus {
+    background-color: rgba(128, 128, 128, 0.3);
+}
+
+.greedy-quick-slider-fill {
+    background-color: rgba(245, 245, 245, 0.92);
+    border-radius: 14px;
+}
+
+.greedy-quick-slider-icon {
+    icon-size: 20px;
+    margin-bottom: 12px;
+    color: rgba(110, 110, 110, 1);
+}
+
+/* [quick-settings:tile-style] Switches and add-ins: square tiles; a switch
+ * that is on is filled with the system's accent colour (written out by
+ * quickSettings.js; the keyword here is for where it cannot be read).
+ * See docs/quick-settings.md#quick-settings-switches */
+.greedy-quick-tile {
+    background-color: rgba(128, 128, 128, 0.22);
+    border-radius: 14px;
+    padding: 0;
+}
+
+.greedy-quick-tile:hover,
+.greedy-quick-tile:focus {
+    background-color: rgba(128, 128, 128, 0.34);
+}
+
+.greedy-quick-tile:active {
+    background-color: rgba(128, 128, 128, 0.46);
+}
+
+/* A switch with nothing to act on right now: greyed out. */
+.greedy-quick-tile.greedy-quick-unavailable {
+    opacity: 0.4;
+}
+
+/* The tiles above the earbuds group, moved in by the group's padding and
+ * border (GROUP_EDGE in quickSettings.js), so they line up with the tiles
+ * inside it. */
+.greedy-quick-inset {
+    padding-left: 6px;
+    padding-right: 6px;
+}
+
+.greedy-quick-tile.greedy-quick-on {
+    background-color: -st-accent-color;
+    color: #ffffff;
+}
+
+/* [earbuds:style] The earbuds group, under the switches: a soft card of its
+ * own around the levels and the mode tiles, lighter under the pointer. A
+ * battery level is the earbud's icon with the level under it, in the
+ * system's own font and size, green while charging.
+ * See docs/earbuds.md#earbuds-widget */
+.greedy-quick-group {
+    background-color: rgba(128, 128, 128, 0.12);
+    border: 1px solid rgba(160, 160, 160, 0.16);
+    border-radius: 18px;
+    padding: 5px;          /* With the border: GROUP_EDGE in quickSettings.js */
+    spacing: 8px;          /* GROUP_GAP in quickSettings.js */
+}
+
+.greedy-quick-group:hover {
+    background-color: rgba(128, 128, 128, 0.22);
+    border-color: rgba(190, 190, 190, 0.4);
+}
+
+.greedy-quick-battery {
+    spacing: 1px;
+}
+
+.greedy-quick-battery-stack {
+    spacing: 8px;
+}
+
+/* [quick-settings:tile-rows] A row of tiles, in the tile area and in the
+ * earbuds group. See docs/quick-settings.md#quick-settings-responsive */
+.greedy-quick-tile-row {
+    spacing: 12px;         /* TILE_GAP in quickSettings.js */
+}
+
+.greedy-quick-battery-icon {
+    icon-size: 22px;
+}
+
+.greedy-quick-charging .greedy-quick-battery-label {
+    color: #57e389;
+}
+
+.greedy-quick-tile-icon {
+    icon-size: 22px;
+}

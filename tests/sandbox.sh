@@ -74,12 +74,12 @@ run() { "$@" </dev/null >"$SANDBOX/out" 2>&1; }
 # A minimal build in the copied repository; make_build TESTED MARKER
 make_build() {
     rm -rf "$REPO/build"; mkdir -p "$REPO/build/$UUID/schemas"
-    for f in extension.js upstream-extension.js cursorFollow.js prefs.js hoverPreview.js hoverPreview.css privateHistory.js clearAtLogin.js gestures.js customAddins.js windowIdentifier.js \
+    for f in extension.js upstream-extension.js cursorFollow.js prefs.js hoverPreview.js hoverPreview.css privateHistory.js clearAtLogin.js gestures.js addinIcons.js quickSettings.js quickSettings.css quickControls.js earbuds.js earbuds-left-symbolic.svg earbuds-right-symbolic.svg earbuds-mode-off-symbolic.svg earbuds-mode-transparency-symbolic.svg earbuds-mode-adaptive-symbolic.svg earbuds-mode-anc-symbolic.svg customAddins.js windowIdentifier.js \
              passwordManagerSwitch.js passwordManagers.js roundedCorners.js \
              largeSpacing.js largeSpacing.css; do
         echo "// $2" > "$REPO/build/$UUID/$f"
     done
-    echo "export const FEATURES = {passwordManagers: false, largeSpacing: false, gestures: false, customAddins: false};" > "$REPO/build/$UUID/features.js"
+    echo "export const FEATURES = {passwordManagers: false, largeSpacing: false, gestures: false, customAddins: false, quickSettings: false, earbuds: false};" > "$REPO/build/$UUID/features.js"
     echo "{\"uuid\": \"$UUID\", \"version-name\": \"$2\"}" > "$REPO/build/$UUID/metadata.json"
     echo "{\"tested_release\": $1}" > "$REPO/build/$UUID/build-info.json"
 }

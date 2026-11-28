@@ -19,10 +19,15 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
-import Shell from 'gi://Shell';
 import St from 'gi://St';
 
 import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
+
+import {appIcon, accentColour, accentStyle, glassBackground, hasAccentParts, marksAccentParts, shownIn,
+    GLASS_TRANSPARENCY_DEFAULT, GLASS_TRANSPARENCY_MAX} from './addinIcons.js';
+
+// Shared with the quick settings; kept here under their old names too.
+export {appIcon, accentColour, accentStyle, glassBackground, marksAccentParts, GLASS_TRANSPARENCY_DEFAULT, GLASS_TRANSPARENCY_MAX};
 
 const CLEAR_LABEL = /^Clear\b/;
 const SETTINGS_LABEL = /^Extension Settings/;
@@ -32,6 +37,9 @@ const SEARCH_ROW_CLASS = 'greedy-spacing-search-row';
 const TAB_BAR_CLASS = 'clipboard-history-tabbar';
 const PANEL_CLASS = 'greedy-large-spacing-panel';
 const LARGE_SPACING_CLASS = 'greedy-large-spacing';
+const GLASS_CLASS = 'greedy-glass';
+const GLASS_PANEL_CLASS = 'greedy-glass-panel';
+const FLUSH_ROW_CLASS = 'greedy-spacing-flush-row';
 
 /** [large-spacing:tab-icons]
  * Icon for each tab, by the tab's name; each with fallbacks, the first one
@@ -45,6 +53,10 @@ export const TAB_ICONS = {
     Symbols: ['emoji-symbols-symbolic', 'insert-text-symbolic'],
 };
 const EMOJI_BUTTON_CLASS = 'clipboard-history-emoji-button';
+const EMOJI_ROW_CLASS = 'clipboard-history-emoji-row';
+const KAOMOJI_BUTTON_CLASS = 'clipboard-history-kaomoji-button';
+const NARROW_CELLS_CLASS = 'greedy-spacing-narrow-cells';
+export const WIDE_GRID_COLUMNS = 8;    // Grids with more columns get narrower cells
 // After a button was used, its state is read again at these times: a tool
 // may report its new state only once a device has confirmed it (AirPods take
 // up to about a second), and one early read would show the old state.
@@ -85,57 +97,11 @@ function findAllByStyleClass(actor, styleClass, found = []) {
     return found;
 }
 
-/** [large-spacing:icon]
- * A target's icon. An icon given as a file (a path starting with / or ~/,
- * for example another extension's own icon) is used as it is; a file whose
- * name ends in -symbolic.svg takes the theme's colour like built-in icons.
- * Otherwise its app icon, looked up in GNOME Shell's app registry, which
- * answers quietly when an ID is not installed (a native package and a
- * Flatpak use different IDs); otherwise the named icon from the icon theme.
- * See docs/large-spacing.md#large-spacing-icon */
-export function appIcon(desktopIds, iconName = 'dialog-password-symbolic') {
-    if (/^(~\/|\/)/.test(iconName)) {
-        const path = iconName.startsWith('~/') ? `${GLib.get_home_dir()}${iconName.slice(1)}` : iconName;
-        return new Gio.FileIcon({file: Gio.File.new_for_path(path)});
-    }
-    const appSystem = Shell.AppSystem?.get_default?.();
-    for (const id of desktopIds ?? []) {
-        const icon = appSystem?.lookup_app(id)?.get_icon();
-        if (icon)
-            return icon;
-    }
-    return new Gio.ThemedIcon({name: iconName});
-}
-
-const ACCENT_PARTS_MAX_BYTES = 512 * 1024;    // Larger files are not searched
-
 function setStyleClass(actor, name, on) {
     if (on)
         actor.add_style_class_name(name);
     else
         actor.remove_style_class_name(name);
-}
-
-/** The system's accent colour as #rrggbb, or null if GNOME Shell does not
- * tell (before GNOME 47). Read on every use, so a changed accent is picked up
- * the next time the panel opens. */
-export function accentColour() {
-    try {
-        const [colour] = St.ThemeContext.get_for_stage(global.stage).get_accent_color();
-        return `#${[colour.red, colour.green, colour.blue]
-            .map(part => Math.round(part).toString(16).padStart(2, '0')).join('')}`;
-    } catch {
-        return null;
-    }
-}
-
-/** The style an icon gets for the accent colour: on its marked parts, on the
- * whole icon, or none. The colour is written out; only where it cannot be
- * read is it left to the stylesheet keyword. */
-export function accentStyle(accent, parts, colour = accentColour()) {
-    if (!accent)
-        return null;
-    return `${parts ? 'warning-color' : 'color'}: ${colour ?? '-st-accent-color'};`;
 }
 
 /** For the activity log: the colours GNOME Shell has worked out for an icon,
@@ -152,14 +118,6 @@ function resolvedColours(icon) {
     } catch (error) {
         return `icon colours not available (${error.message})`;
     }
-}
-
-/** [large-spacing:state-accent-parts]
- * Whether the text of an SVG icon marks parts for the accent colour: elements
- * with the class "warning", which symbolic icons use for a highlighted part.
- * See docs/large-spacing.md#large-spacing-state-accent */
-export function marksAccentParts(svgText) {
-    return /\bclass\s*=\s*(["'])(?:[^"']*\s)?warning(?:\s[^"']*)?\1/.test(svgText ?? '');
 }
 
 export class LargeSpacing {
@@ -181,7 +139,8 @@ export class LargeSpacing {
         this._stylesheet = stylesheet;
         this._theme.load_stylesheet(stylesheet);
 
-        this._settingsIds = ['changed::large-spacing', 'changed::password-managers', 'changed::custom-addins']
+        this._settingsIds = ['changed::large-spacing', 'changed::glass-look', 'changed::glass-transparency', 'changed::password-managers', 'changed::custom-addins',
+            'changed::quick-settings']
             .map(signal => settings.connect(signal, () => this._update()));
         // [large-spacing:provider-indicator] Whether each password manager is
         // running is checked whenever the panel opens.
@@ -231,7 +190,13 @@ export class LargeSpacing {
         // manager, with its app icon.
         // See docs/large-spacing.md#large-spacing-provider-buttons
         const passwordManagers = this._passwordManagers?.();
-        this._providerButtons = (passwordManagers?.enabledProviders() ?? []).map(provider => {
+        // [large-spacing:addins-elsewhere] Each custom add-in says where it
+        // is shown; one that is a tile in the quick settings, or shown
+        // nowhere, gets no button here.
+        // See docs/custom-addins.md#custom-addins-place
+        const quickSettingsOn = Boolean(this._settings.get_boolean('quick-settings'));
+        this._providerButtons = (passwordManagers?.enabledProviders() ?? [])
+            .filter(provider => shownIn(provider, 'row', quickSettingsOn)).map(provider => {
             const button = this._providerButton(provider, () => {
                 // If the panel stays open, the button shows the new state.
                 Promise.resolve(this._passwordManagers?.()?.open(provider)).then(() => this._refreshSoon());
@@ -281,23 +246,76 @@ export class LargeSpacing {
         // [large-spacing:corners] The panel's rounded corners, matching a
         // password manager's search window. See docs/large-spacing.md#large-spacing-corners
         this._menu.actor?.add_style_class_name(PANEL_CLASS);
+        // [large-spacing:glass] The glass look, if switched on: a lightly
+        // see-through panel with softer shapes (largeSpacing.css). The
+        // background is the theme's own colour, read before the look is
+        // applied, so it fits a dark and a light style.
+        // See docs/large-spacing.md#large-spacing-glass
+        if (this._settings.get_boolean('glass-look')) {
+            let background = null;
+            try {
+                background = glassBackground(this._menu.box.get_theme_node().get_background_color(),
+                    this._settings.get_int('glass-transparency'));
+            } catch {
+                // Colour not available: the background stays solid
+            }
+            this._menu.box.add_style_class_name(GLASS_CLASS);
+            this._menu.actor?.add_style_class_name(GLASS_PANEL_CLASS);
+            this._menu.box.style = background;
+            this._glass = true;
+        }
         // The search field's row has no class of its own; it gets one so that
         // its side padding can go and the field spans the list's width.
         this._searchRow = findByStyleClass(this._menu.box, SEARCH_CLASS)?.get_parent() ?? null;
         this._searchRow?.add_style_class_name(SEARCH_ROW_CLASS);
+        // [large-spacing:same-width] The tab bar's row, the search field's
+        // row and the button row lose their side padding, so all three are
+        // as wide as each other (their margins are equal in largeSpacing.css).
+        // See docs/large-spacing.md#large-spacing-same-width
+        this._flushRows = [findByStyleClass(this._menu.box, TAB_BAR_CLASS)?.get_parent(), this._searchRow]
+            .filter(Boolean);
+        [...this._flushRows, this._row].forEach(row => row.add_style_class_name(FLUSH_ROW_CLASS));
         this._swapTabLabels();
         this._scrollView = findByStyleClass(this._menu.box, SCROLL_VIEW_CLASS);
         if (this._scrollView) {
             this._scrollViewExpand = this._scrollView.y_expand;
             this._scrollView.y_expand = true;
         }
-        // [large-spacing:emoji-rows] Emoji and symbols keep their natural
-        // width and line up from the left in each category, instead of being
-        // spread over the row. See docs/large-spacing.md#large-spacing-layout
+        // [large-spacing:emoji-rows] Emoji and symbols form a grid of cells
+        // of one fixed width (largeSpacing.css), each glyph centred in its
+        // cell, and the grid centred in the panel; a short last row stays in
+        // the grid's columns. Grids with more than WIDE_GRID_COLUMNS columns
+        // (symbols) get narrower cells, so both grids are equally wide.
+        // Kaomoji differ in width, so each of their rows is centred.
+        // See docs/large-spacing.md#large-spacing-emoji-rows
         this._emojiButtons = findAllByStyleClass(this._menu.box, EMOJI_BUTTON_CLASS)
             .map(button => ({button, xExpand: button.x_expand}));
         for (const {button} of this._emojiButtons)
             button.x_expand = false;
+        this._centred = [];    // Actors whose alignment was changed, with the old one
+        const centre = actor => {
+            if (!actor || this._centred.some(entry => entry.actor === actor))
+                return;
+            this._centred.push({actor, xAlign: actor.x_align});
+            actor.x_align = Clutter.ActorAlign.CENTER;
+        };
+        this._narrowRows = [];
+        const rows = findAllByStyleClass(this._menu.box, EMOJI_ROW_CLASS);
+        for (const row of rows) {
+            const cells = row.get_children?.() ?? [];
+            if (cells[0]?.has_style_class_name?.(KAOMOJI_BUTTON_CLASS)) {
+                centre(row);
+                continue;
+            }
+            const grid = row.get_parent?.();
+            const columns = Math.max(...rows.filter(other => other.get_parent?.() === grid)
+                .map(other => other.get_children?.().length ?? 0));
+            if (columns > WIDE_GRID_COLUMNS) {
+                row.add_style_class_name(NARROW_CELLS_CLASS);
+                this._narrowRows.push(row);
+            }
+            centre(grid);
+        }
         this._applied = true;
         this._refreshProviderButtons();
     }
@@ -375,25 +393,9 @@ export class LargeSpacing {
         entry.button.providerDot.visible = off;
     }
 
-    /** Whether the icon is a symbolic SVG file that marks parts for the accent
-     * colour. Each file is read once (icon files are small), and again
-     * after the buttons are rebuilt. */
     _hasAccentParts(iconName) {
-        if (!/-symbolic\.svg$/i.test(iconName ?? ''))
-            return false;
         this._accentParts ??= new Map();
-        if (!this._accentParts.has(iconName)) {
-            let marked = false;
-            try {
-                const path = iconName.startsWith('~/') ? `${GLib.get_home_dir()}${iconName.slice(1)}` : iconName;
-                const [, bytes] = GLib.file_get_contents(path);
-                marked = bytes.length <= ACCENT_PARTS_MAX_BYTES && marksAccentParts(new TextDecoder().decode(bytes));
-            } catch {
-                // Not readable: the whole icon takes the colour
-            }
-            this._accentParts.set(iconName, marked);
-        }
-        return this._accentParts.get(iconName);
+        return hasAccentParts(this._accentParts, iconName);
     }
 
     /** [large-spacing:state-follow-up]
@@ -475,11 +477,24 @@ export class LargeSpacing {
         this._tabLabels = null;
         this._menu.box.remove_style_class_name(LARGE_SPACING_CLASS);
         this._menu.actor?.remove_style_class_name(PANEL_CLASS);
+        if (this._glass) {
+            this._menu.box.remove_style_class_name(GLASS_CLASS);
+            this._menu.actor?.remove_style_class_name(GLASS_PANEL_CLASS);
+            this._menu.box.style = null;
+            this._glass = false;
+        }
         this._searchRow?.remove_style_class_name(SEARCH_ROW_CLASS);
+        (this._flushRows ?? []).forEach(row => row.remove_style_class_name(FLUSH_ROW_CLASS));
+        this._flushRows = null;
         this._searchRow = null;
         for (const {button, xExpand} of this._emojiButtons ?? [])
             button.x_expand = xExpand;
         this._emojiButtons = null;
+        for (const {actor, xAlign} of this._centred ?? [])
+            actor.x_align = xAlign;
+        this._centred = null;
+        (this._narrowRows ?? []).forEach(row => row.remove_style_class_name(NARROW_CELLS_CLASS));
+        this._narrowRows = null;
         this._providerButtons = null;
         if (this._scrollView)
             this._scrollView.y_expand = this._scrollViewExpand;

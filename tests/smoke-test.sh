@@ -28,7 +28,7 @@ chmod 700 "$SANDBOX/run"
 cp -a -- "$BUILT_DIR" "$SANDBOX/data/gnome-shell/extensions/$UUID"
 # Load the optional features too (password manager integration, large spacing switched
 # on), so that their code is covered.
-echo "export const FEATURES = {passwordManagers: true, largeSpacing: true, gestures: true, customAddins: true};" > "$SANDBOX/data/gnome-shell/extensions/$UUID/features.js"
+echo "export const FEATURES = {passwordManagers: true, largeSpacing: true, gestures: true, customAddins: true, quickSettings: true, earbuds: true};" > "$SANDBOX/data/gnome-shell/extensions/$UUID/features.js"
 
 LOG="$SANDBOX/gnome-shell.log"
 TIMEOUT="${SMOKE_TEST_TIMEOUT:-60}"
@@ -43,6 +43,7 @@ env -i PATH="$PATH" HOME="$SANDBOX/home" LANG="${LANG:-C.UTF-8}" \
         dconf write /org/gnome/shell/extensions/greedy-clipboard-history-dialog/cursor-follow true
         dconf write /org/gnome/shell/extensions/greedy-clipboard-history-dialog/update-notifications false
         dconf write /org/gnome/shell/extensions/greedy-clipboard-history-dialog/large-spacing true
+        dconf write /org/gnome/shell/extensions/greedy-clipboard-history-dialog/quick-settings true
         dconf write /org/gnome/shell/extensions/greedy-clipboard-history-dialog/hover-preview true
 
         flags=(--headless --virtual-monitor 1280x800)
@@ -88,7 +89,7 @@ fi
 report pass "headless GNOME Shell started"
 [[ "$state" == ACTIVE || "$state" == ENABLED ]] \
     && report pass "extension active" || report FAIL "extension active (state: $state)"
-if grep -qiE "($UUID|greedy|upstream-extension|cursorFollow|updateNotifier|passwordManager|password manager|customAddins|custom add-ins|windowIdentifier|hoverPreview|largeSpacing|gestures|Large spacing|large spacing).*(error|exception|not loaded|inactive)|JS ERROR.*($UUID|greedy|cursorFollow|updateNotifier|passwordManager|customAddins|windowIdentifier|hoverPreview|largeSpacing|gestures|upstream-)" "$LOG"; then
+if grep -qiE "($UUID|greedy|upstream-extension|cursorFollow|updateNotifier|passwordManager|password manager|customAddins|custom add-ins|windowIdentifier|hoverPreview|largeSpacing|gestures|Large spacing|large spacing|quickSettings|quickControls|addinIcons|earbuds|Earbuds|Quick settings|quick settings).*(error|exception|not loaded|inactive)|JS ERROR.*($UUID|greedy|cursorFollow|updateNotifier|passwordManager|customAddins|windowIdentifier|hoverPreview|largeSpacing|quickSettings|quickControls|addinIcons|gestures|upstream-)" "$LOG"; then
     report FAIL "no errors from the extension"
 else
     report pass "no errors from the extension"
