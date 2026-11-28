@@ -111,6 +111,14 @@ if [[ ! -f "$BUILT_DIR/metadata.json" ]]; then
     fi
     say
 fi
+# [install:stale-build] The installer installs what is in build/ and does not
+# rebuild it. If source files are newer than the build, say so, because the
+# changes in them would not be installed. See CONTRIBUTING.md#install-stale-build
+if [[ -f "$BUILT_DIR/metadata.json" && -d "$ROOT/feature" ]] \
+    && [[ -n "$(find "$ROOT/feature" "$ROOT/scripts/patch_release.py" -newer "$BUILT_DIR/metadata.json" -type f -print -quit 2>/dev/null)" ]]; then
+    warn "Source files are newer than the build in build/: this installs the OLDER build."
+    warn "To install the current files, run ./build.sh first, then ./install.sh again."
+fi
 for file in extension.js upstream-extension.js cursorFollow.js prefs.js; do
     [[ -f "$BUILT_DIR/$file" ]] || fail "The build is incomplete (no $file). Run ./build.sh again."
 done

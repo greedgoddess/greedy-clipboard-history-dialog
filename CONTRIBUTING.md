@@ -129,3 +129,11 @@ for screenshots with a wallpaper gradient, which PNG compresses poorly.
 - Include the output of `tests/run-tests.sh`, the GNOME Shell version, and,
   for changes to placement, the result of the testing checklist.
 - Add a line to `CHANGELOG.md`.
+
+<a id="install-stale-build"></a>
+## `install:stale-build`
+
+`./install.sh` installs what is in `build/` and only builds when that folder
+is empty. After changing files in `feature/`, run `./build.sh` first. The
+installer warns when a source file is newer than the build, because those
+changes would otherwise not be installed, without any other sign of it.

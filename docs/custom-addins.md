@@ -63,6 +63,10 @@ the add-in's button then shows the icon of the state it is in.
 - A state can show its icon in the **accent colour** you chose in GNOME's
   settings, for example to mark "on". This works with symbolic icons (icon
   names ending in `-symbolic`, and files ending in `-symbolic.svg`).
+  An icon file can limit the colour to some of its parts: give those
+  elements `class="warning"` in the SVG, and only they take the accent
+  colour ([how](large-spacing.md#large-spacing-state-accent-parts)). Shapes
+  must be filled, not stroked: GNOME Shell recolours fills only.
 - **Time limit:** the state command gets 2 seconds. After that it is stopped,
   and a GNOME error notification says that the add-in's state is not
   available and why. The same happens when the command cannot be started or
@@ -157,9 +161,31 @@ buttons and the placement treat both alike
 <a id="custom-addins-preference"></a>
 ## `custom-addins:preference`
 
-The **Custom add-ins** group in the preferences: one expandable row per
-add-in, **Add**, a remove button in each row, and
-[Identify a window](#window-identifier-listen).
+The **Custom add-ins** group in the preferences: one row per add-in with
+its name, what it does and its switch, then **Add**, **Import and export**,
+[Identify a window](#window-identifier-listen) and the activity log switch.
+
+<a id="custom-addins-addin-page"></a>
+## `custom-addins:addin-page`
+
+Opening an add-in's row shows its settings on a page of their own (a
+sub-page of the preferences window, with a back button), in groups:
+
+| Group | What is in it |
+|---|---|
+| Add-in | Name, and the same switch as in the list. |
+| States | The default state, the state command, and the further states (below). |
+| Miscellaneous | Whether the panel stays open, the window to place where the panel was, and the process name. |
+| Manage | Export this add-in, remove this add-in. |
+
+The **States** group is one list of expandable rows. **Default** comes
+first and cannot be removed: it holds what the add-in does (command or
+keyboard shortcut) and its icon, which is what counts when no other state
+applies or there are none. Below it are the state command and the further
+states. **Add state** adds a row in place; each state is titled with its
+number and the text it looks for, and holds its text, icon, accent colour
+switch, a command instead of the default, and its remove button. A new
+add-in opens its page right away.
 
 <a id="custom-addins-availability"></a>
 <a id="custom-addins-command"></a>
@@ -224,6 +250,13 @@ field is set to the copy. The add-in then no longer depends on where the
 original was, for example another extension's folder that an update may
 change. A file whose name ends in `-symbolic.svg` takes the theme's colour
 and can be shown in the accent colour.
+
+<a id="custom-addins-icon-numbering"></a>
+`custom-addins:icon-numbering`: a second, different icon of the same name
+gets a number. The number goes before the ending (`on-symbolic.svg` becomes
+`on-2-symbolic.svg`), because GNOME Shell only treats a file as a symbolic
+icon while its name ends in `-symbolic.svg`; with the number at the end the
+icon would lose the theme's colour and the accent colour.
 
 `storeIcon()` only ever writes inside that folder, under a plain file name:
 the same icon stored twice is kept once, and a different icon of the same

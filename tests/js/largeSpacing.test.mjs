@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import St from 'gi://St';
-const {LargeSpacing, appIcon, STATE_FOLLOW_UP_MS, TAB_ICONS, findMenuActions, orderButtons} = await import('../../feature/largeSpacing.js');
+const {LargeSpacing, appIcon, marksAccentParts, accentStyle, accentColour, STATE_FOLLOW_UP_MS, TAB_ICONS, findMenuActions, orderButtons} = await import('../../feature/largeSpacing.js');
 
 globalThis.global = {...globalThis.global, stage: {}};
 
@@ -176,6 +176,27 @@ test("an add-in with states: the button shows the state's icon, and the add-in's
     await tick();
     assert.equal(button.providerIcon.gicon.name, 'headphones-off', 'read again when the panel opens');
     assert.ok(!button.providerIcon.has_style_class_name('greedy-spacing-accent'), 'and the colour goes with the state');
+    // An icon file that marks parts for the accent colour gets it on those only.
+    globalThis.__fs ??= {};
+    globalThis.__fs['/icons/shh-symbolic.svg'] = '<svg><path d="M0 0"/><path class="warning" d="M1 1"/></svg>';
+    globalThis.__fs['/icons/plain-symbolic.svg'] = '<svg><path d="M0 0"/></svg>';
+    const classes = name => ['greedy-spacing-accent', 'greedy-spacing-accent-parts']
+        .filter(name => button.providerIcon.has_style_class_name(name));
+    for (const [icon, accent, expected] of [
+        ['/icons/shh-symbolic.svg', true, ['greedy-spacing-accent-parts']],
+        ['/icons/plain-symbolic.svg', true, ['greedy-spacing-accent']],
+        ['/icons/missing-symbolic.svg', true, ['greedy-spacing-accent']],
+        ['/icons/shh-symbolic.svg', false, []],
+    ]) {
+        state = {match: 'anc', icon, accent};
+        menu.emit('open-state-changed', true);
+        await tick();
+        assert.deepEqual(classes(), expected, `${icon}, accent ${accent}`);
+        assert.equal(button.providerIcon.style, {
+            'greedy-spacing-accent-parts': 'warning-color: -st-accent-color;',
+            'greedy-spacing-accent': 'color: -st-accent-color;',
+        }[expected[0]] ?? null, 'the colour is set on the icon itself too');
+    }
     state = null;
     menu.emit('open-state-changed', true);
     await tick();
@@ -361,4 +382,24 @@ test('switching off, or disabling, puts the entries and layout back exactly', ()
     mode.destroy();
     assert.deepEqual(box.get_children(), before);
     assert.equal(globalThis.__theme.loaded.length, 0, 'stylesheet unloaded');
+});
+
+test('marksAccentParts: the class "warning" on an element, alone or among others', () => {
+    assert.ok(marksAccentParts('<path class="warning" d=""/>'));
+    assert.ok(marksAccentParts("<path class='shape warning' d=''/>"));
+    assert.ok(marksAccentParts('<path class = "warning other"/>'));
+    assert.ok(!marksAccentParts('<path class="warnings"/>'));
+    assert.ok(!marksAccentParts('<path d=""/><!-- warning -->'));
+    assert.ok(!marksAccentParts(null));
+});
+
+test("accent style: the system's colour written out, on the marked parts or the whole icon", () => {
+    globalThis.__accent = [{red: 145, green: 65, blue: 172}, {red: 255, green: 255, blue: 255}];
+    assert.equal(accentColour(), '#9141ac');
+    assert.equal(accentStyle(true, true), 'warning-color: #9141ac;');
+    assert.equal(accentStyle(true, false), 'color: #9141ac;');
+    assert.equal(accentStyle(false, true), null);
+    globalThis.__accent = undefined;
+    assert.equal(accentColour(), null, 'not available: left to the stylesheet keyword');
+    assert.equal(accentStyle(true, true), 'warning-color: -st-accent-color;');
 });

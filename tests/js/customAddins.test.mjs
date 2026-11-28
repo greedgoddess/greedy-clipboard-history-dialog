@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 
 const {parseAddins, serializeAddins, newAddin, parseShortcut, commandArgv, windowMatches, addinAvailability,
     asTarget, enabledAddinTargets, matchState, hasStates, MAX_STATES, exportAddins, importAddins, EXPORT_FORMAT,
-    storeIcon, readIconFile, iconFileName, iconStoreDir, ICON_MAX_BYTES} = await import('../../feature/customAddins.js');
+    storeIcon, readIconFile, iconFileName, numberedIconName, iconStoreDir, ICON_MAX_BYTES} = await import('../../feature/customAddins.js');
 const {shortcutAction, shortcutSteps, windowInfo} = await import('../../feature/passwordManagerSwitch.js');
 const {addIdentified} = await import('../../feature/windowIdentifier.js');
 
@@ -244,7 +244,7 @@ test('icon store: the same icon is kept once; another icon of the same name gets
     globalThis.__fs = {};
     const first = storeIcon(STORE, 'on-symbolic.svg', svg('on'));
     assert.equal(storeIcon(STORE, 'on-symbolic.svg', svg('on')), first);
-    assert.equal(storeIcon(STORE, 'on-symbolic.svg', svg('different')), first.replace('on-symbolic.svg', 'on-symbolic-2.svg'));
+    assert.equal(storeIcon(STORE, 'on-symbolic.svg', svg('different')), first.replace('on-symbolic.svg', 'on-2-symbolic.svg'));
     assert.equal(Object.keys(globalThis.__fs).length, 2);
     assert.deepEqual(readIconFile(first), svg('on'), 'read back through ~/');
     assert.equal(readIconFile('audio-headphones-symbolic'), null, 'an icon name is not a file');
@@ -261,9 +261,9 @@ test('export and import with icon files: the icons travel inside the file and la
             {match: 'y', icon: 'audio-headphones-symbolic'}, {match: 'z', icon: '/home/user/gone.svg'}]})]);
     const text = exportAddins(addins, {homeDir: '/home/user'});
     const data = JSON.parse(text);
-    assert.deepEqual(Object.keys(data.icons).sort(), ['off-symbolic.svg', 'on-symbolic-2.svg', 'on-symbolic.svg']);
+    assert.deepEqual(Object.keys(data.icons).sort(), ['off-symbolic.svg', 'on-2-symbolic.svg', 'on-symbolic.svg']);
     assert.deepEqual(data.addins[0].states.map(s => s.icon), ['embedded:on-symbolic.svg', 'embedded:off-symbolic.svg',
-        'embedded:on-symbolic-2.svg', 'audio-headphones-symbolic', '~/gone.svg']);
+        'embedded:on-2-symbolic.svg', 'audio-headphones-symbolic', '~/gone.svg']);
     assert.ok(!text.includes('/home/user'));
 
     // On another machine: nothing there yet.
@@ -272,7 +272,7 @@ test('export and import with icon files: the icons travel inside the file and la
     const stored = name => `~/.config/greedy-clipboard-history-dialog@greedgoddess/icons/${name}`;
     assert.equal(imported[0].icon, stored('on-symbolic.svg'));
     assert.deepEqual(imported[0].states.map(s => s.icon), [stored('on-symbolic.svg'), stored('off-symbolic.svg'),
-        stored('on-symbolic-2.svg'), 'audio-headphones-symbolic', '~/gone.svg']);
+        stored('on-2-symbolic.svg'), 'audio-headphones-symbolic', '~/gone.svg']);
     assert.equal(imported[0].states[0].accent, true);
     assert.deepEqual(globalThis.__fs[`${STORE}/off-symbolic.svg`], svg('off'), 'the picture itself arrived');
     assert.equal(Object.keys(globalThis.__fs).length, 3);
@@ -289,4 +289,11 @@ test('import: icons in a file cannot leave the store or bring in other file type
     assert.deepEqual(addins[0].states.map(s => s.icon), ['', '~/.config/greedy-clipboard-history-dialog@greedgoddess/icons/ok.svg', '', '']);
     assert.deepEqual(Object.keys(globalThis.__fs), [`${STORE}/ok.svg`]);
     assert.equal(importAddins(file, []).addins[0].states[1].icon, '', 'without a store, embedded icons are dropped');
+});
+
+test('a numbered icon name keeps its ending, so a symbolic icon stays symbolic', () => {
+    assert.equal(numberedIconName('on-symbolic.svg', 2), 'on-2-symbolic.svg');
+    assert.equal(numberedIconName('ON-SYMBOLIC.SVG', 3), 'ON-3-SYMBOLIC.SVG');
+    assert.equal(numberedIconName('logo.png', 2), 'logo-2.png');
+    assert.equal(numberedIconName('a.b-symbolic.svg', 2), 'a.b-2-symbolic.svg');
 });

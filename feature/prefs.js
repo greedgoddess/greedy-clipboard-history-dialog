@@ -14,6 +14,7 @@
 
 import Adw from 'gi://Adw';
 import Gio from 'gi://Gio';
+import GObject from 'gi://GObject';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 
@@ -279,8 +280,9 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
     }
 
     /** [custom-addins:preference]
-     * The "Custom add-ins" group: one expandable row per add-in, with its
-     * switch and its fields, a button to add one, and the window identifier.
+     * The "Custom add-ins" group: one row per add-in, with its switch; the
+     * row opens the add-in's own page. Also a button to add one, import and
+     * export, and the window identifier.
      * A changed field is saved when applied (Enter, or the check mark).
      * See docs/custom-addins.md#custom-addins-preference */
     _addCustomAddinsGroup(page, addins) {
@@ -332,8 +334,8 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
         exportButton.connect('clicked', () => exportToFile(load(), 'clipboard-addins.json'));
 
         let rows = [];
-        // expandId: the add-in whose row is open again after rebuilding.
-        const rebuild = (expandId = null) => {
+        // openId: the add-in whose page is opened after rebuilding the list.
+        const rebuild = (openId = null) => {
             [...rows, transferRow, identifyRow, diagnosticsRow].forEach(row => row.get_parent() && group.remove(row));
             rows = load().map(addin => {
                 const row = this._addinRow(addins, addin, change, {
@@ -341,7 +343,6 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
                         save(load().filter(other => other.id !== addin.id));
                         rebuild();
                     },
-                    reopen: () => rebuild(addin.id),
                     // [custom-addins:icon-picker] Choose an icon file; it is
                     // copied into this extension's configuration folder.
                     // See docs/custom-addins.md#custom-addins-icon-store
@@ -358,11 +359,12 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
                         exportToFile([current], fileName);
                     },
                 });
-                row.expanded = addin.id === expandId;
+                row._addinId = addin.id;
                 return row;
             });
             [...rows, transferRow, identifyRow, diagnosticsRow].forEach(row => group.add(row));
             exportButton.sensitive = rows.length > 0;
+            rows.find(row => row._addinId === openId)?.openPage();
         };
         importButton.connect('clicked', () => this._openTextFile(group, (text, error) => {
             if (error) {
@@ -376,16 +378,16 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
                 return;
             }
             save([...list, ...result.addins]);
-            rebuild(result.addins[0].id);
+            rebuild();
             toast(`Imported ${result.addins.length === 1 ? 'one add-in' : `${result.addins.length} add-ins`}, switched off: ` +
                 'check what they run before switching them on');
         }));
         addButton.connect('clicked', () => {
             const list = load();
-            list.push(addins.newAddin(list));
+            const added = addins.newAddin(list);
+            list.push(added);
             save(list);
-            rebuild();
-            rows.at(-1).expanded = true;
+            rebuild(added.id);
         });
         rebuild();
 
@@ -393,12 +395,20 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
         page.add(group);
     }
 
-    /** One add-in: its switch, and its fields when expanded. */
-    _addinRow(addins, addin, change, {remove, reopen, exportOne, pickIcon}) {
-        const row = new Adw.ExpanderRow({use_markup: false});
+    /** [custom-addins:addin-page]
+     * One add-in: a row with its name, what it does and its switch. Opening
+     * the row shows the add-in's settings on a page of their own, in groups:
+     * the add-in, its states (the default state is what it does and shows),
+     * miscellaneous, and export and removal.
+     * See docs/custom-addins.md#custom-addins-addin-page */
+    _addinRow(addins, addin, change, {remove, exportOne, pickIcon}) {
+        const row = new Adw.ActionRow({use_markup: false, activatable: true});
+        let page = null;    // The add-in's page, built when first opened
         const describe = current => {
             const status = addins.addinAvailability(current);
             row.title = current.name;
+            if (page)
+                page.title = current.name;
             if (!status.available)
                 row.subtitle = status.reason;
             else if (current.type === 'shortcut')
@@ -415,30 +425,48 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
         const enabled = new Gtk.Switch({active: addin.enabled, valign: Gtk.Align.CENTER});
         enabled.connect('notify::active', () => set('enabled', enabled.active));
         row.add_suffix(enabled);
+        row.add_suffix(new Gtk.Image({icon_name: 'go-next-symbolic'}));
 
-        const entry = (title, field) => {
+        // Built from the stored add-in each time, so the page shows what is saved.
+        row.openPage = () => {
+            const window = row.get_root();
+            if (!window?.push_subpage)
+                return;
+            const current = addins.parseAddins(this.getSettings().get_strv('custom-addins'))
+                .find(other => other.id === addin.id) ?? addin;
+            page = this._addinPage(addins, current, set, enabled, {
+                exportOne, pickIcon,
+                remove: () => {
+                    window.pop_subpage();
+                    remove();
+                },
+            });
+            window.push_subpage(page);
+        };
+        row.connect('activated', () => row.openPage());
+
+        describe(addin);
+        return row;
+    }
+
+    /** The page of one add-in's settings. set(field, value) saves a field;
+     * enabledSwitch is the switch in the list, which the page's switch
+     * follows. */
+    _addinPage(addins, addin, set, enabledSwitch, {remove, exportOne, pickIcon}) {
+        const content = new Adw.PreferencesPage();
+        const section = (title, description = null) => {
+            const group = new Adw.PreferencesGroup({title});
+            if (description)
+                group.description = description;
+            content.add(group);
+            return group;
+        };
+        const entry = (group, title, field) => {
             const entryRow = new Adw.EntryRow({title, text: addin[field], show_apply_button: true});
             entryRow.connect('apply', () => set(field, entryRow.text.trim()));
-            row.add_row(entryRow);
+            group.add(entryRow);
             return entryRow;
         };
-        entry('Name', 'name');
-        const typeRow = new Adw.ComboRow({
-            title: 'What it does',
-            model: Gtk.StringList.new(['Runs a command', 'Presses a keyboard shortcut']),
-            selected: addins.ADDIN_TYPES.indexOf(addin.type),
-        });
-        row.add_row(typeRow);
-        const commandRow = entry('Command, for example: gnome-calculator', 'command');
-        const shortcutRow = entry('Keyboard shortcut, for example: <Super><Shift>n', 'shortcut');
-        const keepOpenRow = new Adw.SwitchRow({
-            title: 'Keep the panel open',
-            subtitle: 'For a command that opens no window.',
-            active: addin.keepOpen,
-        });
-        keepOpenRow.connect('notify::active', () => set('keepOpen', keepOpenRow.active));
-        row.add_row(keepOpenRow);
-        entry('Window to place where the panel was: class, app ID or title (empty: none)', 'window');
         // A button in an icon field: choose a file instead of typing a name.
         const withPicker = (entryRow, apply) => {
             const button = new Gtk.Button({
@@ -451,65 +479,69 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
             }));
             entryRow.add_suffix(button);
         };
-        withPicker(entry('Icon: an icon name, an app ID, or a file (optional)', 'icon'), path => set('icon', path));
-        entry('Process name, to show whether it is running (optional)', 'process');
 
-        // [custom-addins:states-preference] The state command and the states
-        // its output is matched against, each with an icon and, if wanted, a
-        // command of its own. See docs/custom-addins.md#custom-addins-states
-        entry('State command (optional): what it prints picks the state', 'stateCommand');
-        const states = addin.states.map(state => ({...state}));
-        const saveStates = () => set('states', states.map(state => ({...state})));
-        states.forEach((state, index) => {
-            const stateEntry = (title, field) => {
-                const entryRow = new Adw.EntryRow({title, text: state[field], show_apply_button: true});
-                entryRow.connect('apply', () => {
-                    state[field] = entryRow.text.trim();
-                    saveStates();
-                });
-                row.add_row(entryRow);
-                return entryRow;
-            };
-            const matchRow = stateEntry(`State ${index + 1}: when the output contains`, 'match');
-            const removeState = new Gtk.Button({
-                icon_name: 'user-trash-symbolic', valign: Gtk.Align.CENTER,
-                tooltip_text: 'Remove this state', css_classes: ['flat'],
-            });
-            removeState.connect('clicked', () => {
-                states.splice(index, 1);
-                saveStates();
-                reopen();
-            });
-            matchRow.add_suffix(removeState);
-            withPicker(stateEntry(`State ${index + 1}: icon`, 'icon'), path => {
-                state.icon = path;
-                saveStates();
-            });
-            stateEntry(`State ${index + 1}: command instead of the add-in's (optional)`, 'command');
-            const accentRow = new Adw.SwitchRow({
-                title: `State ${index + 1}: icon in the accent colour`,
-                subtitle: 'For example to mark "on". Works with symbolic icons.',
-                active: state.accent,
-            });
-            accentRow.connect('notify::active', () => {
-                state.accent = accentRow.active;
-                saveStates();
-            });
-            row.add_row(accentRow);
+        // --- The add-in ---------------------------------------------------
+        const general = section('Add-in');
+        entry(general, 'Name', 'name');
+        const enabledRow = new Adw.SwitchRow({
+            title: 'Switched on',
+            subtitle: 'Can be chosen for the second shortcut press and, in Large spacing, gets a button.',
         });
-        const addStateRow = new Adw.ActionRow({
-            title: 'Add a state',
-            subtitle: 'The first state whose text the output contains counts.',
-        });
-        const addState = new Gtk.Button({label: 'Add', valign: Gtk.Align.CENTER, sensitive: states.length < addins.MAX_STATES});
-        addState.connect('clicked', () => {
-            states.push({match: '', icon: '', command: '', accent: false});
-            saveStates();
-            reopen();
-        });
-        addStateRow.add_suffix(addState);
-        row.add_row(addStateRow);
+        enabledSwitch.bind_property('active', enabledRow, 'active',
+            GObject.BindingFlags.BIDIRECTIONAL | GObject.BindingFlags.SYNC_CREATE);
+        general.add(enabledRow);
 
+        // --- Its states ---------------------------------------------------
+        // [custom-addins:states-preference] One list: the default state
+        // (what the add-in does and shows when no other state applies, or
+        // when it has none), the state command, and the states its output
+        // is matched against, one expandable row each, added and removed in
+        // place. See docs/custom-addins.md#custom-addins-states
+        const statesGroup = section('States',
+            'The default state is what the add-in does and shows. Further states are optional: the state ' +
+            'command is run when the panel opens, and the first state whose text its output contains ' +
+            'decides the icon and, if set, the command.');
+        const defaultRow = new Adw.ExpanderRow({use_markup: false, title: 'Default', expanded: addin.states.length === 0});
+        const shown = {...addin};    // The default state's fields as last saved
+        const describeDefault = () => {
+            const does = shown.type === 'shortcut'
+                ? (shown.shortcut ? `presses ${shown.shortcut}` : 'no shortcut yet')
+                : (shown.command ? `runs ${shown.command}` : 'no command yet');
+            defaultRow.subtitle = `${does}, ${shown.icon ? `icon ${shown.icon.split('/').pop()}` : 'standard icon'}`;
+        };
+        const defaultEntry = (title, field) => {
+            const entryRow = new Adw.EntryRow({title, text: addin[field], show_apply_button: true});
+            entryRow.connect('apply', () => {
+                shown[field] = entryRow.text.trim();
+                set(field, shown[field]);
+                describeDefault();
+            });
+            defaultRow.add_row(entryRow);
+            return entryRow;
+        };
+        const typeRow = new Adw.ComboRow({
+            title: 'When started',
+            model: Gtk.StringList.new(['Runs a command', 'Presses a keyboard shortcut']),
+            selected: addins.ADDIN_TYPES.indexOf(addin.type),
+        });
+        defaultRow.add_row(typeRow);
+        const commandRow = defaultEntry('Command, for example: gnome-calculator', 'command');
+        const shortcutRow = defaultEntry('Keyboard shortcut, for example: <Super><Shift>n', 'shortcut');
+        withPicker(defaultEntry('Icon: an icon name, an app ID, or a file (optional)', 'icon'), path => {
+            shown.icon = path;
+            set('icon', path);
+            describeDefault();
+        });
+        statesGroup.add(defaultRow);
+        entry(statesGroup, 'State command: what it prints picks the state (optional)', 'stateCommand');
+
+        // --- Miscellaneous (added to the page after the states) -----------
+        const keepOpenRow = new Adw.SwitchRow({
+            title: 'Keep the panel open',
+            subtitle: 'For a command that opens no window.',
+            active: addin.keepOpen,
+        });
+        keepOpenRow.connect('notify::active', () => set('keepOpen', keepOpenRow.active));
         const showForType = () => {
             const isCommand = addins.ADDIN_TYPES[typeRow.selected] === 'command';
             commandRow.visible = isCommand;
@@ -517,31 +549,118 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
             shortcutRow.visible = !isCommand;
         };
         typeRow.connect('notify::selected', () => {
-            set('type', addins.ADDIN_TYPES[typeRow.selected]);
+            shown.type = addins.ADDIN_TYPES[typeRow.selected];
+            set('type', shown.type);
             showForType();
+            describeDefault();
         });
         showForType();
+        describeDefault();
 
-        const exportRow = new Adw.ActionRow({title: 'Export this add-in'});
-        const exportOneButton = new Gtk.Button({
-            icon_name: 'document-save-symbolic', valign: Gtk.Align.CENTER,
-            tooltip_text: 'Export', css_classes: ['flat'],
+        const addState = new Gtk.Button({label: 'Add state', valign: Gtk.Align.CENTER});
+        statesGroup.header_suffix = addState;
+        const states = addin.states.map(state => ({...state}));
+        const saveStates = () => set('states', states.map(state => ({...state})));
+        let stateRows = [];
+        const emptyRow = new Adw.ActionRow({
+            title: 'No further states',
+            subtitle: 'The add-in always does and shows its default.',
+            sensitive: false,
         });
+        // expandIndex: the state whose row is open after rebuilding the list.
+        const rebuildStates = (expandIndex = -1) => {
+            [...stateRows, emptyRow].forEach(stateRow => stateRow.get_parent() && statesGroup.remove(stateRow));
+            stateRows = states.map((state, index) => {
+                const stateRow = new Adw.ExpanderRow({use_markup: false, expanded: index === expandIndex});
+                const describeState = () => {
+                    stateRow.title = `State ${index + 1}${state.match ? `: ${state.match}` : ''}`;
+                    stateRow.subtitle = state.match
+                        ? [state.icon ? `icon ${state.icon.split('/').pop()}` : 'the default icon',
+                            state.accent ? 'accent colour' : null,
+                            state.command ? 'own command' : null].filter(Boolean).join(', ')
+                        : 'Not used until it has a text to look for';
+                };
+                const stateEntry = (title, field) => {
+                    const entryRow = new Adw.EntryRow({title, text: state[field], show_apply_button: true});
+                    entryRow.connect('apply', () => {
+                        state[field] = entryRow.text.trim();
+                        saveStates();
+                        describeState();
+                    });
+                    stateRow.add_row(entryRow);
+                    return entryRow;
+                };
+                stateEntry('When the output contains', 'match');
+                withPicker(stateEntry('Icon: an icon name, an app ID, or a file', 'icon'), path => {
+                    state.icon = path;
+                    saveStates();
+                    describeState();
+                });
+                const accentRow = new Adw.SwitchRow({
+                    title: 'Icon in the accent colour',
+                    subtitle: 'For example to mark "on". Works with symbolic icons.',
+                    active: state.accent,
+                });
+                accentRow.connect('notify::active', () => {
+                    state.accent = accentRow.active;
+                    saveStates();
+                    describeState();
+                });
+                stateRow.add_row(accentRow);
+                stateEntry('Command instead of the default (optional)', 'command');
+                const removeRow = new Adw.ActionRow({title: 'Remove this state'});
+                const removeState = new Gtk.Button({
+                    icon_name: 'user-trash-symbolic', valign: Gtk.Align.CENTER,
+                    tooltip_text: 'Remove this state', css_classes: ['flat'],
+                });
+                removeState.connect('clicked', () => {
+                    states.splice(index, 1);
+                    saveStates();
+                    rebuildStates();
+                });
+                removeRow.add_suffix(removeState);
+                stateRow.add_row(removeRow);
+                describeState();
+                return stateRow;
+            });
+            (stateRows.length ? stateRows : [emptyRow]).forEach(stateRow => statesGroup.add(stateRow));
+            addState.sensitive = states.length < addins.MAX_STATES;
+        };
+        addState.connect('clicked', () => {
+            states.push({match: '', icon: '', command: '', accent: false});
+            saveStates();
+            rebuildStates(states.length - 1);
+        });
+        rebuildStates();
+
+        // --- Miscellaneous ------------------------------------------------
+        const misc = section('Miscellaneous');
+        misc.add(keepOpenRow);
+        entry(misc, 'Window to place where the panel was: class, app ID or title (empty: none)', 'window');
+        entry(misc, 'Process name, to show on the button whether it is running (optional)', 'process');
+
+        // --- Export and removal -------------------------------------------
+        const manage = section('Manage');
+        const exportRow = new Adw.ActionRow({
+            title: 'Export this add-in',
+            subtitle: 'As a file, with its icon files, to keep or to share.',
+        });
+        const exportOneButton = new Gtk.Button({label: 'Export…', valign: Gtk.Align.CENTER});
         exportOneButton.connect('clicked', exportOne);
         exportRow.add_suffix(exportOneButton);
-        row.add_row(exportRow);
-
+        manage.add(exportRow);
         const removeRow = new Adw.ActionRow({title: 'Remove this add-in'});
         const removeButton = new Gtk.Button({
-            icon_name: 'user-trash-symbolic', valign: Gtk.Align.CENTER,
-            tooltip_text: 'Remove', css_classes: ['flat'],
+            label: 'Remove', valign: Gtk.Align.CENTER, css_classes: ['destructive-action'],
         });
         removeButton.connect('clicked', remove);
         removeRow.add_suffix(removeButton);
-        row.add_row(removeRow);
+        manage.add(removeRow);
 
-        describe(addin);
-        return row;
+        const view = new Adw.ToolbarView();
+        view.add_top_bar(new Adw.HeaderBar());
+        view.content = content;
+        return new Adw.NavigationPage({title: addin.name, child: view});
     }
 
     /** Asks where to save, then writes the text there; done(error) gets a

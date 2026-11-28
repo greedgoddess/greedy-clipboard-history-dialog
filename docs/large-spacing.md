@@ -189,6 +189,24 @@ to `-st-accent-color`; symbolic icons take that colour, full-colour icons
 ignore it. GNOME Shell before 47 has no accent colour and keeps the normal
 one.
 
+<a id="large-spacing-state-accent-parts"></a>
+`large-spacing:state-accent-parts`: an icon file can mark the parts that
+take the accent colour, so the rest keeps the normal colour (for example
+only the finger of a "shh" icon). The mark is the class `warning` on an
+element of a symbolic SVG file (`…-symbolic.svg`), the class symbolic icons
+use for a highlighted part. For such a file the icon gets the class
+`greedy-spacing-accent-parts` instead, which sets `warning-color` to
+`-st-accent-color`. The file is read once to look for the mark, and again
+after the buttons are rebuilt; a file that cannot be read is coloured as a
+whole.
+
+In both cases the colour is also set as the icon's own style, with the
+system's accent colour written out (read each time the panel opens), so it
+does not depend on the stylesheet or on a theme's rules for icons. With the
+activity log on ([custom add-ins](custom-addins.md#custom-addins-diagnostics)),
+each line about a button also says where the accent colour was asked for and
+which colours GNOME Shell worked out for the icon.
+
 <a id="large-spacing-state-follow-up"></a>
 `large-spacing:state-follow-up`: after a button was used while the panel
 stayed open, the states are read again after 0.4, 1 and 2 seconds. One early

@@ -111,6 +111,17 @@ export function iconFileName(name) {
     return ICON_EXTENSIONS.test(base) ? base : null;
 }
 
+/** [custom-addins:icon-numbering]
+ * An icon file name with a number, for a second icon of the same name. The
+ * number goes before "-symbolic": GNOME Shell only treats a file as a
+ * symbolic icon (and gives it the theme's and the accent colour) if its name
+ * still ends in -symbolic.svg.
+ * See docs/custom-addins.md#custom-addins-icon-numbering */
+export function numberedIconName(fileName, number) {
+    const [, stem, ending] = fileName.match(/^(.*?)((?:-symbolic)?\.[^.]+)$/i) ?? [null, fileName, ''];
+    return `${stem}-${number}${ending}`;
+}
+
 /** Puts an icon into the store and returns its path there (with ~/), or
  * null if it is not an icon file, is empty or is larger than ICON_MAX_BYTES.
  * The same icon stored again is kept once; another icon of the same name
@@ -120,9 +131,8 @@ export function storeIcon(dir, name, bytes) {
     if (!fileName || !bytes?.length || bytes.length > ICON_MAX_BYTES)
         return null;
     GLib.mkdir_with_parents(dir, 0o700);
-    const dot = fileName.lastIndexOf('.');
     for (let number = 1; number <= 1000; number++) {
-        const candidate = number === 1 ? fileName : `${fileName.slice(0, dot)}-${number}${fileName.slice(dot)}`;
+        const candidate = number === 1 ? fileName : numberedIconName(fileName, number);
         const path = GLib.build_filenamev([dir, candidate]);
         if (!GLib.file_test(path, GLib.FileTest.EXISTS)) {
             GLib.file_set_contents(path, bytes);
@@ -166,9 +176,8 @@ export function exportAddins(addins, {homeDir = GLib.get_home_dir(), readIcon = 
             const bytes = Object.keys(icons).length < MAX_EMBEDDED_ICONS ? readIcon(value) : null;
             let name = bytes ? iconFileName(value) : null;
             if (name) {
-                const dot = name.lastIndexOf('.');
                 for (let number = 2; name in icons; number++)
-                    name = `${iconFileName(value).slice(0, dot)}-${number}${iconFileName(value).slice(dot)}`;
+                    name = numberedIconName(iconFileName(value), number);
                 icons[name] = GLib.base64_encode(bytes);
             }
             names.set(value, name);

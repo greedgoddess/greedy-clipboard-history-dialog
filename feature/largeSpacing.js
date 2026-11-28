@@ -107,6 +107,61 @@ export function appIcon(desktopIds, iconName = 'dialog-password-symbolic') {
     return new Gio.ThemedIcon({name: iconName});
 }
 
+const ACCENT_PARTS_MAX_BYTES = 512 * 1024;    // Larger files are not searched
+
+function setStyleClass(actor, name, on) {
+    if (on)
+        actor.add_style_class_name(name);
+    else
+        actor.remove_style_class_name(name);
+}
+
+/** The system's accent colour as #rrggbb, or null if GNOME Shell does not
+ * tell (before GNOME 47). Read on every use, so a changed accent is picked up
+ * the next time the panel opens. */
+export function accentColour() {
+    try {
+        const [colour] = St.ThemeContext.get_for_stage(global.stage).get_accent_color();
+        return `#${[colour.red, colour.green, colour.blue]
+            .map(part => Math.round(part).toString(16).padStart(2, '0')).join('')}`;
+    } catch {
+        return null;
+    }
+}
+
+/** The style an icon gets for the accent colour: on its marked parts, on the
+ * whole icon, or none. The colour is written out; only where it cannot be
+ * read is it left to the stylesheet keyword. */
+export function accentStyle(accent, parts, colour = accentColour()) {
+    if (!accent)
+        return null;
+    return `${parts ? 'warning-color' : 'color'}: ${colour ?? '-st-accent-color'};`;
+}
+
+/** For the activity log: the colours GNOME Shell has worked out for an icon,
+ * and the system's accent colour, to tell where a colour goes missing. */
+function resolvedColours(icon) {
+    const hex = colour => colour
+        ? `#${[colour.red, colour.green, colour.blue].map(part => Math.round(part).toString(16).padStart(2, '0')).join('')}`
+        : 'unknown';
+    try {
+        const colours = icon.get_theme_node().get_icon_colors();
+        const [accent] = St.ThemeContext.get_for_stage(global.stage).get_accent_color?.() ?? [];
+        return `icon colours: normal ${hex(colours.foreground)}, marked parts ${hex(colours.warning)}; ` +
+            `system accent ${hex(accent)}`;
+    } catch (error) {
+        return `icon colours not available (${error.message})`;
+    }
+}
+
+/** [large-spacing:state-accent-parts]
+ * Whether the text of an SVG icon marks parts for the accent colour: elements
+ * with the class "warning", which symbolic icons use for a highlighted part.
+ * See docs/large-spacing.md#large-spacing-state-accent */
+export function marksAccentParts(svgText) {
+    return /\bclass\s*=\s*(["'])(?:[^"']*\s)?warning(?:\s[^"']*)?\1/.test(svgText ?? '');
+}
+
 export class LargeSpacing {
     /** [large-spacing:install]
      * menu: the original's panel menu; stylesheet: largeSpacing.css;
@@ -158,6 +213,7 @@ export class LargeSpacing {
      * places) and puts the row of buttons there instead.
      * See docs/large-spacing.md#large-spacing-apply */
     _apply() {
+        this._accentParts = null;    // Icon files are read again after a rebuild
         const children = this._menu.box.get_children();
         const {settings, clear} = findMenuActions(children);
         if (!settings || !clear) {
@@ -294,16 +350,21 @@ export class LargeSpacing {
             ? appIcon([state.icon, `${state.icon}.desktop`], state.icon)
             : appIcon(entry.provider.desktopIds, entry.provider.iconName);
         // [large-spacing:state-accent] A state can ask for the system's
-        // accent colour, for example to mark "on" (symbolic icons only).
-        // See docs/large-spacing.md#large-spacing-provider-state
-        if (state?.accent)
-            icon.add_style_class_name('greedy-spacing-accent');
-        else
-            icon.remove_style_class_name('greedy-spacing-accent');
+        // accent colour, for example to mark "on" (symbolic icons only): on
+        // the parts the icon marks for it, otherwise on the whole icon.
+        // See docs/large-spacing.md#large-spacing-state-accent
+        const parts = Boolean(state?.accent) && this._hasAccentParts(state.icon);
+        setStyleClass(icon, 'greedy-spacing-accent', Boolean(state?.accent) && !parts);
+        setStyleClass(icon, 'greedy-spacing-accent-parts', parts);
+        // The colour is also set on the icon itself, so it does not depend
+        // on the stylesheet or on a theme's rules for icons.
+        icon.style = accentStyle(Boolean(state?.accent), parts);
         if (entry.provider.hasStates) {
             passwordManagers?.diagnose?.(`"${entry.provider.name}": button shows ` +
                 `${state?.icon ? `state icon ${state.icon}` : `its own icon ${entry.provider.iconName}`} ` +
-                `(read ${read}, panel ${this._menu?.isOpen ? 'open' : 'closed'})`);
+                `(read ${read}, panel ${this._menu?.isOpen ? 'open' : 'closed'}); ` +
+                `accent colour: ${state?.accent ? (parts ? 'on the marked parts' : 'on the whole icon') : 'not asked for'}; ` +
+                resolvedColours(icon));
         }
         // Greyed out: colours removed and faded; colours back when running.
         if (off && !icon.get_effect('greedy-greyed-out'))
@@ -312,6 +373,27 @@ export class LargeSpacing {
             icon.remove_effect_by_name('greedy-greyed-out');
         icon.opacity = off ? 140 : 255;
         entry.button.providerDot.visible = off;
+    }
+
+    /** Whether the icon is a symbolic SVG file that marks parts for the accent
+     * colour. Each file is read once (icon files are small), and again
+     * after the buttons are rebuilt. */
+    _hasAccentParts(iconName) {
+        if (!/-symbolic\.svg$/i.test(iconName ?? ''))
+            return false;
+        this._accentParts ??= new Map();
+        if (!this._accentParts.has(iconName)) {
+            let marked = false;
+            try {
+                const path = iconName.startsWith('~/') ? `${GLib.get_home_dir()}${iconName.slice(1)}` : iconName;
+                const [, bytes] = GLib.file_get_contents(path);
+                marked = bytes.length <= ACCENT_PARTS_MAX_BYTES && marksAccentParts(new TextDecoder().decode(bytes));
+            } catch {
+                // Not readable: the whole icon takes the colour
+            }
+            this._accentParts.set(iconName, marked);
+        }
+        return this._accentParts.get(iconName);
     }
 
     /** [large-spacing:state-follow-up]

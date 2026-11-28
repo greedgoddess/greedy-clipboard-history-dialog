@@ -52,7 +52,8 @@ const STUBS = {
         class BoxLayout extends Actor {}
         const theme = {loaded: [], load_stylesheet(f) { this.loaded.push(f); }, unload_stylesheet(f) { this.loaded = this.loaded.filter(x => x !== f); }};
         globalThis.__theme = theme;
-        const ThemeContext = {get_for_stage: () => ({get_theme: () => theme})};
+        const ThemeContext = {get_for_stage: () => ({get_theme: () => theme,
+            get_accent_color: () => globalThis.__accent ?? (() => { throw new Error('no accent colour'); })()})};
         export default {Widget, Actor, Button, Icon, BoxLayout, ThemeContext, Side: {TOP: 0, RIGHT: 1, BOTTOM: 2, LEFT: 3}};`,
     'gi://GObject': `
         export default {registerClass: (meta, klass) => klass ?? meta};`,

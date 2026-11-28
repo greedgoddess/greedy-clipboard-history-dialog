@@ -171,3 +171,11 @@
 .greedy-spacing-icon.greedy-spacing-accent {
     color: -st-accent-color;
 }
+
+/* [large-spacing:state-accent-parts] An icon file that marks parts for the
+ * accent colour (class "warning" in a symbolic SVG) gets it on those parts
+ * only; the rest keeps the normal colour.
+ * See docs/large-spacing.md#large-spacing-state-accent */
+.greedy-spacing-icon.greedy-spacing-accent-parts {
+    warning-color: -st-accent-color;
+}

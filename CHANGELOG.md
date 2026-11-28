@@ -3,7 +3,7 @@
 Versions of this project. The Clipboard History release each build is based
 on is listed in the README under "Tested releases".
 
-## 1.5.0 — not released yet
+## 1.5.0 — 2026-11-28
 
 - Custom add-ins, optional and not installed by default
   (`./install.sh --with-custom-addins`; then Preferences → Custom add-ins):
@@ -17,7 +17,10 @@ on is listed in the README under "Tested releases".
   gets 2 seconds; a timeout or failure is shown as a GNOME error
   notification, once until it works again, and never holds the panel up.
   Icons can also be files, for example another extension's own icons, and
-  a state can show its icon in the system's accent colour.
+  a state can show its icon in the system's accent colour, on the whole
+  icon or only on the parts an icon file marks for it (`class="warning"`).
+- Each add-in's settings open on a page of their own, in groups; its states
+  are a list that is added to and removed from in place.
 - Icons can be chosen with a file chooser; the file is copied into this
   extension's configuration folder (removed by `./uninstall.sh --purge`).
 - Add-ins can be exported to a file and imported from one, all or one at a
@@ -29,6 +32,8 @@ on is listed in the README under "Tested releases".
   open or get the focus during 30 seconds, with what identifies them.
 - The switch behind the password managers is shared by both; **Second
   shortcut press opens** lists password managers and add-ins.
+- `./install.sh` warns when source files are newer than the build in
+  `build/`, which it installs as it is; run `./build.sh` first.
 
 ## 1.4.0 — 2026-11-09
 

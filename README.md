@@ -121,6 +121,11 @@ release instead, add `--branch` and its tag (see
 default; everything else starts off. The preferences
 can change all of them.
 
+The installer installs what is in `build/` and only builds when that folder
+is empty. After updating the source files, run `./build.sh` before
+`./install.sh`; the installer warns when the source files are newer than the
+build.
+
 **From Clipboard History or an earlier version of this project:** run
 `./uninstall-previous-version.sh` before `./install.sh`. It copies your
 history and settings over, then removes the old extension.
@@ -163,7 +168,7 @@ installing it.
 | Password managers: switches to 1Password Quick Access, where the panel was | A GNOME desktop with 1Password | By hand, with [its checklist](docs/password-managers.md#testing) |
 | Hover preview | A GNOME desktop | By hand, with [its checklist](docs/hover-preview.md#testing) |
 | Gestures | A GNOME desktop with a touchscreen and touchpad | By hand, with [its checklist](docs/gestures.md#testing) |
-| Custom add-ins: commands, shortcut presses, window placement | A GNOME desktop | By hand, with [its checklist](docs/custom-addins.md#testing); not yet checked by hand |
+| Custom add-ins: commands, shortcut presses, window placement | A GNOME desktop | By hand, with [its checklist](docs/custom-addins.md#testing); checked by hand for 1.5.0: command add-ins, states and their icons, export and import |
 
 ### Verified GNOME Shell versions
 
