@@ -305,7 +305,7 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
 
     /** [custom-addins:preference]
      * The "Custom add-ins" group: one row per add-in, with its switch; the
-     * row opens the add-in's own page. Also a button to add one, import and
+     * row opens the add-in's own page. Also a row to add one, import and
      * export, and the window identifier.
      * A changed field is saved when applied (Enter, or the check mark).
      * See docs/custom-addins.md#custom-addins-preference */
@@ -314,11 +314,19 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
         const group = new Adw.PreferencesGroup({
             title: 'Custom add-ins',
             description: 'Start something of your own from the clipboard panel: a command, or a keyboard ' +
-                'shortcut. An enabled add-in can be chosen for the second shortcut press and, in Large ' +
-                'spacing, gets a button.',
+                'shortcut. An enabled add-in can be chosen for the second shortcut press, and is shown ' +
+                'where it says: as a button in the panel, or as a tile in the quick settings.',
         });
-        const addButton = new Gtk.Button({label: 'Add', valign: Gtk.Align.CENTER});
-        group.header_suffix = addButton;
+        // [custom-addins:add-row] "Add an add-in" is a row of the list, after
+        // the add-ins, as lists in GNOME's own settings have it.
+        // See docs/custom-addins.md#custom-addins-preference
+        let addRow;
+        if (Adw.ButtonRow) {
+            addRow = new Adw.ButtonRow({title: 'Add an add-in', start_icon_name: 'list-add-symbolic'});
+        } else {
+            addRow = new Adw.ActionRow({title: 'Add an add-in', activatable: true});
+            addRow.add_prefix(new Gtk.Image({icon_name: 'list-add-symbolic'}));
+        }
 
         const load = () => addins.parseAddins(settings.get_strv('custom-addins'));
         const save = list => settings.set_strv('custom-addins', addins.serializeAddins(list));
@@ -360,7 +368,7 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
         let rows = [];
         // openId: the add-in whose page is opened after rebuilding the list.
         const rebuild = (openId = null) => {
-            [...rows, transferRow, identifyRow, diagnosticsRow].forEach(row => row.get_parent() && group.remove(row));
+            [...rows, addRow, transferRow, identifyRow, diagnosticsRow].forEach(row => row.get_parent() && group.remove(row));
             rows = load().map(addin => {
                 const row = this._addinRow(addins, addin, change, {
                     remove: () => {
@@ -386,7 +394,7 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
                 row._addinId = addin.id;
                 return row;
             });
-            [...rows, transferRow, identifyRow, diagnosticsRow].forEach(row => group.add(row));
+            [...rows, addRow, transferRow, identifyRow, diagnosticsRow].forEach(row => group.add(row));
             exportButton.sensitive = rows.length > 0;
             rows.find(row => row._addinId === openId)?.openPage();
         };
@@ -406,7 +414,7 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
             toast(`Imported ${result.addins.length === 1 ? 'one add-in' : `${result.addins.length} add-ins`}, switched off: ` +
                 'check what they run before switching them on');
         }));
-        addButton.connect('clicked', () => {
+        addRow.connect('activated', () => {
             const list = load();
             const added = addins.newAddin(list);
             list.push(added);
@@ -709,9 +717,9 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
         const settings = this.getSettings();
         const group = new Adw.PreferencesGroup({
             title: 'Quick settings',
-            description: 'A second card beside the clipboard panel, on the side away from the pointer: sliders for ' +
-                'screen brightness and volume, and switches for Wi-Fi, Bluetooth and the keyboard backlight. ' +
-                'Controls this computer does not have are left out.',
+            description: 'A second card beside the clipboard panel: sliders for screen brightness and volume, ' +
+                'switches for Wi-Fi, Bluetooth, the keyboard backlight and full screen, and what you switch ' +
+                'on below. Controls this computer does not have are left out.',
         });
         const row = (key, title, subtitle) => {
             const switchRow = new Adw.SwitchRow({title, subtitle});
@@ -724,6 +732,73 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
             row('quick-settings-collapsed', 'Folded away',
                 'Only the handle shows. The handle on the card changes this too, and the choice is kept.'),
         ];
+        // [quick-settings:media-preference] See docs/quick-settings.md#quick-settings-media
+        dependent.push(row('quick-settings-media', 'Media controls',
+            'While a media player is running: previous, play or pause, and next, at the bottom of the card.'));
+        // [quick-settings:output-preference] See docs/quick-settings.md#quick-settings-output
+        dependent.push(row('quick-settings-output', 'Audio output',
+            'While there is more than one: a tile that opens the list of audio outputs to choose from.'));
+        // [quick-settings:outputs-preference] Which outputs the list offers,
+        // and in which order: one row per output noted so far, with a
+        // switch and buttons to move it up or down. The extension notes the
+        // outputs; the preferences cannot ask the sound system themselves.
+        // See docs/quick-settings.md#quick-settings-output
+        const outputsRow = new Adw.ExpanderRow({
+            title: 'Audio outputs offered',
+            subtitle: 'Switch an output off to leave it out of the list; move it to change the list\'s order.',
+        });
+        const readOutputs = () => settings.get_strv('quick-settings-outputs-seen').flatMap(text => {
+            try {
+                const {key, name} = JSON.parse(text);
+                return typeof key === 'string' && key ? [{key, name: typeof name === 'string' ? name : key}] : [];
+            } catch {
+                return [];
+            }
+        });
+        let outputRows = [];
+        const fillOutputs = () => {
+            outputRows.forEach(outputRow => outputsRow.remove(outputRow));
+            const entries = readOutputs();
+            const move = (index, by) => {
+                const list = readOutputs();
+                const target = index + by;
+                if (target < 0 || target >= list.length)
+                    return;
+                [list[index], list[target]] = [list[target], list[index]];
+                settings.set_strv('quick-settings-outputs-seen', list.map(entry => JSON.stringify(entry)));
+            };
+            outputRows = entries.map(({key, name}, index) => {
+                const outputRow = new Adw.SwitchRow({
+                    title: name, use_markup: false,
+                    active: !settings.get_strv('quick-settings-outputs-hidden').includes(key),
+                });
+                outputRow.connect('notify::active', () => {
+                    const hidden = settings.get_strv('quick-settings-outputs-hidden').filter(other => other !== key);
+                    settings.set_strv('quick-settings-outputs-hidden', outputRow.active ? hidden : [...hidden, key]);
+                });
+                for (const [iconName, tooltip, by] of [['go-up-symbolic', 'Move up', -1], ['go-down-symbolic', 'Move down', 1]]) {
+                    const button = new Gtk.Button({
+                        icon_name: iconName, tooltip_text: tooltip, valign: Gtk.Align.CENTER, css_classes: ['flat'],
+                        sensitive: index + by >= 0 && index + by < entries.length,
+                    });
+                    button.connect('clicked', () => move(index, by));
+                    outputRow.add_prefix(button);
+                }
+                return outputRow;
+            });
+            if (!outputRows.length) {
+                outputRows = [new Adw.ActionRow({
+                    title: 'No outputs noted yet',
+                    subtitle: 'They appear here once the panel has been opened with "Audio output" on.',
+                    sensitive: false,
+                })];
+            }
+            outputRows.forEach(outputRow => outputsRow.add_row(outputRow));
+        };
+        settings.connect('changed::quick-settings-outputs-seen', fillOutputs);
+        fillOutputs();
+        group.add(outputsRow);
+        dependent.push(outputsRow);
         // [earbuds:preference] See docs/earbuds.md#earbuds-install
         if (FEATURES.earbuds) {
             dependent.push(row('quick-settings-earbuds', 'Earbuds',

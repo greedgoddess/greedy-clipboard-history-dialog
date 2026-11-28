@@ -137,6 +137,40 @@
       <summary>Quick settings: folded away</summary>
     </key>
 
+    <!-- [quick-settings:media-setting]
+         Added by Greedy Clipboard History Dialog. The media row at the top
+         of the quick settings: play or pause, and next.
+         See docs/quick-settings.md#quick-settings-media -->
+    <key name="quick-settings-media" type="b">
+      <default>false</default>
+      <summary>Quick settings: media controls</summary>
+    </key>
+
+    <!-- [quick-settings:output-setting]
+         Added by Greedy Clipboard History Dialog. The audio output tile in
+         the quick settings, which opens the list of outputs.
+         See docs/quick-settings.md#quick-settings-output -->
+    <key name="quick-settings-output" type="b">
+      <default>false</default>
+      <summary>Quick settings: audio output</summary>
+    </key>
+
+    <!-- [quick-settings:outputs-lists]
+         Added by Greedy Clipboard History Dialog. For the audio output
+         list: the outputs the user has hidden (their lasting names in the
+         sound system), and the outputs seen so far (JSON texts with that
+         name and the name shown), which the extension notes so that the
+         preferences can list them.
+         See docs/quick-settings.md#quick-settings-output -->
+    <key name="quick-settings-outputs-hidden" type="as">
+      <default>[]</default>
+      <summary>Quick settings: audio outputs not offered</summary>
+    </key>
+    <key name="quick-settings-outputs-seen" type="as">
+      <default>[]</default>
+      <summary>Quick settings: audio outputs seen so far (written by the extension)</summary>
+    </key>
+
     <!-- [earbuds:setting]
          Added by Greedy Clipboard History Dialog. The earbuds column in the
          quick settings, for EarPort (only when installed with the earbuds

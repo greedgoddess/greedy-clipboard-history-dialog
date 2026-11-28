@@ -10,7 +10,7 @@ import St from 'gi://St';
 globalThis.global ??= {};
 globalThis.global.stage ??= {grab: () => ({dismiss() {}})};
 
-const {earbudsState, batteryText, MODES} = await import('../../feature/earbuds.js');
+const {earbudsState, groupShown, batteryText, MODES} = await import('../../feature/earbuds.js');
 const {QuickSettings} = await import('../../feature/quickSettings.js');
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -45,6 +45,9 @@ test('earbuds without the adaptive mode, without noise control, and none connect
     const none = earbudsState(reader({Connected: false, BatteryLeft: 70, NoiseControlMode: 'anc'}));
     assert.deepEqual([none.left, none.right, none.mode, none.modes], ['–', '–', null, []], 'nothing stale is shown');
     assert.equal(earbudsState(reader({})).name, 'Earbuds');
+    assert.equal(groupShown(none), false, 'no earbuds connected: the group is hidden');
+    assert.equal(groupShown(null), false, 'EarPort not running: hidden');
+    assert.equal(groupShown(earbudsState(reader(base))), true);
 });
 
 test('every icon the column uses is there, symbolic and fill-only', () => {
@@ -89,13 +92,15 @@ test('the group sits under the tiles while its setting is on, and is told how wi
     const quick = new QuickSettings(menu, settings, 'css', {createControls: () => controls, createEarbuds});
     await tick();
     const content = () => bin.get_child().children.find(child => child.has_style_class_name('greedy-quick-side'))
-        .children[0].children.find(child => child.has_style_class_name('greedy-quick-content'));
+        .children[0].children.find(child => child.has_style_class_name('greedy-quick-content'))
+        .children.find(child => child.has_style_class_name('greedy-quick-columns'));
     assert.equal(created.length, 0, 'off: not created');
     settings.set('quick-settings-earbuds', true);
     assert.equal(created.length, 1);
     const area = () => content().children[1];
     assert.equal(content().children.length, 2, 'sliders and the tile area: no column of its own');
-    assert.equal(area().children.at(-1), created[0].actor, 'under the tiles');
+    assert.deepEqual(area().children.map(child => child === created[0].actor), [false, false, true],
+        'the tiles, free room, then the group at the bottom');
     assert.equal(created[0].widths.at(-1), 1, 'one switch and the group fit above each other');
     menu.isOpen = true;
     menu.emit('open-state-changed', true);
@@ -110,7 +115,7 @@ test('the group sits under the tiles while its setting is on, and is told how wi
     menu.isOpen = false;
     settings.set('quick-settings-earbuds', false);
     assert.ok(created[0].destroyed);
-    assert.equal(area().children.length, 1, 'only the tiles are left');
+    assert.equal(area().children.length, 2, 'the tiles and the free room are left');
     settings.set('quick-settings-earbuds', true);
     quick.destroy();
     assert.ok(created[1].destroyed, 'gone with the quick settings');

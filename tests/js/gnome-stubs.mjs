@@ -61,6 +61,10 @@ const STUBS = {
             set label(text) { this._label = text; this.child = {text}; }
         }
         class Icon extends Actor {}
+        class Label extends Actor {}
+        class ScrollView extends Actor {
+            set_child(child) { this.child = child; this.add_child(child); }
+        }
         // As on GNOME 51: "orientation" sets the direction; "vertical" is gone.
         class BoxLayout extends Actor {
             constructor(props = {}) {
@@ -84,7 +88,8 @@ const STUBS = {
         globalThis.__theme = theme;
         const ThemeContext = {get_for_stage: () => ({get_theme: () => theme,
             get_accent_color: () => globalThis.__accent ?? (() => { throw new Error('no accent colour'); })()})};
-        export default {Widget, Actor, Button, Icon, BoxLayout, Bin, ThemeContext, Side: {TOP: 0, RIGHT: 1, BOTTOM: 2, LEFT: 3}};`,
+        export default {Widget, Actor, Button, Icon, Label, ScrollView, BoxLayout, Bin, ThemeContext,
+            PolicyType: {ALWAYS: 0, AUTOMATIC: 1, NEVER: 2, EXTERNAL: 3}, Side: {TOP: 0, RIGHT: 1, BOTTOM: 2, LEFT: 3}};`,
     'gi://GObject': `
         export default {registerClass: (meta, klass) => klass ?? meta};`,
     'gi://Cogl': `

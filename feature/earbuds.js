@@ -8,7 +8,7 @@
  * level of the left and of the right earbud, and one tile per noise control mode (off,
  * transparency, adaptive, noise cancelling), the one in use filled with the
  * system's accent colour. EarPort itself is not changed and not included;
- * without it the column is not shown.
+ * without it, and without connected earbuds, the group is not shown.
  * Explained section by section in docs/earbuds.md.
  */
 
@@ -64,6 +64,14 @@ export function earbudsState(read) {
         mode: connected ? read('NoiseControlMode') ?? null : null,
         modes,
     };
+}
+
+/** [earbuds:shown]
+ * Whether the group is shown: only while EarPort runs (state is then not
+ * null) and earbuds are connected. Without earbuds there is nothing to show
+ * or to switch. See docs/earbuds.md#earbuds-state */
+export function groupShown(state) {
+    return Boolean(state?.connected);
 }
 
 export class EarbudsWidget {
@@ -195,16 +203,16 @@ export class EarbudsWidget {
     }
 
     /** [earbuds:sync]
-     * Shows what EarPort reports. The column is there while EarPort runs;
-     * without connected earbuds the levels are dashes and there are no mode
-     * tiles. See docs/earbuds.md#earbuds-state */
+     * Shows what EarPort reports. The group is there while EarPort runs
+     * and reports connected earbuds (groupShown). See docs/earbuds.md#earbuds-state */
     sync() {
-        const running = Boolean(this._proxy?.g_name_owner);
+        const state = this._proxy?.g_name_owner
+            ? earbudsState(name => this._proxy.get_cached_property(name)?.unpack() ?? null) : null;
+        const running = groupShown(state);
         const wasVisible = this.actor.visible;
         const modesBefore = this.modesShown;
         this.actor.visible = running;
         if (running) {
-            const state = earbudsState(name => this._proxy.get_cached_property(name)?.unpack() ?? null);
             const show = ({cell, label}, text, charging) => {
                 label.text = text;
                 if (charging)

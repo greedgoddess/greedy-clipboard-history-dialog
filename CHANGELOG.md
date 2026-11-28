@@ -3,6 +3,30 @@
 Versions of this project. The Clipboard History release each build is based
 on is listed in the README under "Tested releases".
 
+## 1.7.0 — 2026-11-28
+
+- Quick settings: audio output, optional and off by default (Preferences
+  → Quick settings → **Audio output**): a tile that opens the list of
+  audio outputs to choose from, while there is more than one. The list is
+  shown over the clipboard panel and scrolls if needed; a press on the
+  quick settings puts it away. The preferences can hide outputs and set
+  their order. Outputs are described only by what they say
+  about themselves: asking GNOME's sound library for the device behind an
+  output can crash GNOME Shell while the output connects, so that call is
+  not made, and a test keeps it out.
+- Quick settings: media controls, optional and off by default (Preferences
+  → Quick settings → **Media controls**): a row at the bottom of the
+  card's tiles with previous, play or pause, and next, while a media
+  player is running.
+- Quick settings: the tiles fill their area from the top; the earbuds
+  group and the media row sit at the bottom, with free room between.
+- Quick settings: the handle that folds the card away blends into the
+  card.
+- Preferences: "Add an add-in" is a row of the add-in list instead of a
+  button beside the group's description.
+- Earbuds: the group in the quick settings is hidden while no earbuds are
+  connected, instead of showing dashes.
+
 ## 1.6.0 — 2026-11-28
 
 - Quick settings beside the panel, optional and not installed by default

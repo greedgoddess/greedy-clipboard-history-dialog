@@ -27,32 +27,55 @@
 
 .greedy-quick-content {
     padding: 14px;         /* With the border: CARD_EDGE in quickSettings.js */
+    padding-right: 2px;    /* The handle's strip is the margin on its side */
     spacing: 12px;         /* TILE_GAP in quickSettings.js */
 }
 
-/* [quick-settings:handle] The handle that folds the card away: a strip on
- * the card's outer edge, part of the same shape and as tall as it. Folded
- * away, the card is only this strip.
+.greedy-quick-on-left .greedy-quick-content {
+    padding-right: 14px;
+    padding-left: 2px;
+}
+
+.greedy-quick-columns {
+    spacing: 12px;         /* TILE_GAP in quickSettings.js */
+}
+
+/* [quick-settings:media-style] The media row: three buttons sharing the
+ * tile area's width, in a card of their own (greedy-quick-group, as the earbuds
+ * group), a little closer together than tiles so that they have room in a
+ * narrow card. See docs/quick-settings.md#quick-settings-media */
+.greedy-quick-media {
+    spacing: 6px;
+}
+
+.greedy-quick-media-button {
+    border-radius: 14px;
+}
+
+/* [quick-settings:handle] The handle that folds the card away: the card's
+ * own outer margin with a small arrow in it, no shape or colour of its own,
+ * so it reads as part of the card. Under the pointer it is faintly lit.
+ * Folded away, the card is only this strip.
  * See docs/quick-settings.md#quick-settings-collapse */
 .greedy-quick-handle {
-    width: 22px;
+    width: 18px;
     padding: 0;
-    border-radius: 14px;
-    background-color: rgba(128, 128, 128, 0.12);
+    border-radius: 13px;
+    background-color: transparent;
 }
 
 .greedy-quick-handle:hover,
 .greedy-quick-handle:focus {
-    background-color: rgba(128, 128, 128, 0.3);
+    background-color: rgba(128, 128, 128, 0.16);
 }
 
 .greedy-quick-handle:active {
-    background-color: rgba(128, 128, 128, 0.42);
+    background-color: rgba(128, 128, 128, 0.28);
 }
 
 .greedy-quick-handle-icon {
-    icon-size: 16px;
-    color: rgba(190, 190, 190, 0.9);
+    icon-size: 14px;
+    color: rgba(160, 160, 160, 0.75);
 }
 
 .greedy-quick-column {
@@ -119,6 +142,54 @@
 .greedy-quick-tile.greedy-quick-on {
     background-color: -st-accent-color;
     color: #ffffff;
+}
+
+/* [quick-settings:chooser-style] A list in the card (the audio outputs): rows
+ * with an icon and a name, drawn over the clipboard panel at its size; a
+ * name that does not fit is cut short, and the list scrolls if it is too
+ * long. The row in use is filled with the accent colour.
+ * See docs/quick-settings.md#quick-settings-output */
+.greedy-quick-chooser-list {
+    spacing: 6px;
+}
+
+/* Over the clipboard panel: the panel's own shape. Its colour is set by
+ * quickSettings.js (the panel's, solid); the one here is the fallback. */
+.greedy-quick-chooser {
+    background-color: rgb(54, 54, 58);
+    border: 1px solid rgba(160, 160, 160, 0.28);
+    border-radius: 15px;
+    padding: 12px;
+    spacing: 8px;
+}
+
+.greedy-quick-choice {
+    background-color: rgba(128, 128, 128, 0.22);
+    border-radius: 12px;
+    padding: 9px 10px;
+}
+
+.greedy-quick-choice:hover,
+.greedy-quick-choice:focus {
+    background-color: rgba(128, 128, 128, 0.34);
+}
+
+.greedy-quick-choice.greedy-quick-on {
+    background-color: -st-accent-color;
+    color: #ffffff;
+}
+
+.greedy-quick-chooser-back {
+    background-color: transparent;
+    font-weight: bold;
+}
+
+.greedy-quick-choice-content {
+    spacing: 8px;
+}
+
+.greedy-quick-choice-icon {
+    icon-size: 18px;
 }
 
 /* [earbuds:style] The earbuds group, under the switches: a soft card of its

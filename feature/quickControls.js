@@ -21,6 +21,7 @@
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
+import Gvc from 'gi://Gvc';
 import Meta from 'gi://Meta';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -96,7 +97,8 @@ export function volumeControl(onChange) {
     const follow = () => {
         if (stream && streamId)
             stream.disconnect(streamId);
-        stream = mixer.get_default_sink();
+        // Nothing is asked of the mixer before it has heard from the sound service.
+        stream = mixer.get_state() === Gvc.MixerControlState.READY ? mixer.get_default_sink() : null;
         streamId = stream ? stream.connect('notify::volume', () => onChange()) : 0;
         onChange();
     };
@@ -119,6 +121,60 @@ export function volumeControl(onChange) {
                 stream.disconnect(streamId);
             stream = null;
         },
+    };
+}
+
+/** [quick-settings:output]
+ * The audio outputs GNOME Shell's mixer knows, and which of them is in use.
+ * Each is named and pictured by what the output says about itself.
+ * Shape: outputs() returns a list of {id, key, name, icon, active}, where
+ * key is the device's lasting name in the sound system (id changes from
+ * session to session); select(id) makes one the output in use; destroy().
+ * See docs/quick-settings.md#quick-settings-output */
+export function outputControl(onChange) {
+    const mixer = Volume.getMixerControl();
+    // [quick-settings:output-safe-calls] Only the stream's own simple values
+    // are read. The mixer's lookup of the "device" behind a stream
+    // (lookup_device_from_stream) and a stream's get_port() must NOT be
+    // called here: for an output that has ports but no port in use yet (a
+    // Bluetooth output while it connects, for one) they follow an empty
+    // pointer inside the sound library. That is a crash of GNOME Shell
+    // itself, the whole session with it, and nothing in JavaScript can
+    // catch it. tests/js/nativeCalls.test.mjs keeps them out.
+    // See docs/quick-settings.md#quick-settings-output-safe-calls
+    const ICONS = {
+        headphone: 'audio-headphones', headset: 'audio-headset', handset: 'audio-headset',
+        speaker: 'audio-speakers', tv: 'video-display', hifi: 'audio-speakers', car: 'audio-speakers',
+    };
+    const describe = sink => ({
+        name: sink.get_description() || sink.get_name() || 'Audio output',
+        icon: ICONS[sink.get_form_factor()] || sink.get_icon_name() || 'audio-speakers',
+    });
+    // The mixer answers only once it has heard from the sound service.
+    const ready = () => mixer.get_state() === Gvc.MixerControlState.READY;
+    const ids = ['default-sink-changed', 'state-changed', 'stream-added', 'stream-removed',
+        'output-added', 'output-removed', 'active-output-update']
+        .map(signal => mixer.connect(signal, () => onChange()));
+    return {
+        outputs() {
+            if (!ready())
+                return [];
+            const current = mixer.get_default_sink();
+            return mixer.get_sinks().filter(Boolean).map(sink => ({
+                id: sink.get_id(),
+                key: sink.get_name() || String(sink.get_id()),
+                ...describe(sink),
+                active: Boolean(current) && sink.get_id() === current.get_id(),
+            }));
+        },
+        select(id) {
+            if (!ready())
+                return;
+            const sink = mixer.get_sinks().filter(Boolean).find(candidate => candidate.get_id() === id);
+            if (sink)
+                mixer.set_default_sink(sink);
+        },
+        destroy() { ids.forEach(signalId => mixer.disconnect(signalId)); },
     };
 }
 
@@ -355,6 +411,100 @@ export function fullscreenControl(onChange) {
     };
 }
 
+/** [quick-settings:media]
+ * The media player in use, through MPRIS, the D-Bus interface players offer
+ * on the session bus (names starting org.mpris.MediaPlayer2.). The player
+ * that is playing counts; if none is, the one that played last, or else the
+ * newest. Shape: available (there is a player), playing, canNext,
+ * canPrevious, playPause(), next(), previous(), destroy().
+ * See docs/quick-settings.md#quick-settings-media */
+export function mediaControl(onChange) {
+    const PREFIX = 'org.mpris.MediaPlayer2.';
+    const bus = Gio.DBus.session;
+    const players = new Map();    // Bus name → {proxy, ids, cancellable}; newest last
+    let lastPlaying = null;
+
+    const read = (proxy, property) => proxy?.get_cached_property(property)?.unpack() ?? null;
+    const remove = name => {
+        const player = players.get(name);
+        if (!player)
+            return;
+        player.cancellable.cancel();
+        player.ids.forEach(id => player.proxy.disconnect(id));
+        players.delete(name);
+        if (lastPlaying === name)
+            lastPlaying = null;
+    };
+    const add = name => {
+        if (players.has(name))
+            return;
+        const player = {proxy: null, ids: [], cancellable: new Gio.Cancellable()};
+        players.set(name, player);
+        Gio.DBusProxy.new_for_bus(Gio.BusType.SESSION, Gio.DBusProxyFlags.NONE, null, name,
+            '/org/mpris/MediaPlayer2', 'org.mpris.MediaPlayer2.Player', player.cancellable, (source, result) => {
+                try {
+                    player.proxy = Gio.DBusProxy.new_for_bus_finish(result);
+                } catch (error) {
+                    if (!error.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED))
+                        players.delete(name);
+                    return;
+                }
+                player.ids = [player.proxy.connect('g-properties-changed', () => onChange())];
+                onChange();
+            });
+    };
+    const current = () => {
+        const ready = [...players].filter(([, player]) => player.proxy);
+        const playing = ready.find(([, player]) => read(player.proxy, 'PlaybackStatus') === 'Playing');
+        if (playing)
+            lastPlaying = playing[0];
+        return (playing ?? ready.find(([name]) => name === lastPlaying) ?? ready.at(-1))?.[1].proxy ?? null;
+    };
+    const call = method => current()?.call(method, null, Gio.DBusCallFlags.NONE, -1, null, (proxy, result) => {
+        try {
+            proxy.call_finish(result);
+        } catch (error) {
+            console.warn(`Quick settings: the player did not take ${method}: ${error.message}`);
+        }
+    });
+
+    const subscription = bus.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus', 'NameOwnerChanged',
+        '/org/freedesktop/DBus', PREFIX.slice(0, -1), Gio.DBusSignalFlags.MATCH_ARG0_NAMESPACE,
+        (connection, sender, path, iface, signal, parameters) => {
+            const [name, , newOwner] = parameters.deepUnpack();
+            if (!name.startsWith(PREFIX))
+                return;
+            if (newOwner)
+                add(name);
+            else
+                remove(name);
+            onChange();
+        });
+    bus.call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus', 'ListNames', null,
+        new GLib.VariantType('(as)'), Gio.DBusCallFlags.NONE, -1, null, (connection, result) => {
+            try {
+                const [names] = connection.call_finish(result).deepUnpack();
+                names.filter(name => name.startsWith(PREFIX)).forEach(add);
+            } catch (error) {
+                console.warn(`Quick settings: media players not listed: ${error.message}`);
+            }
+        });
+
+    return {
+        get available() { return Boolean(current()); },
+        get playing() { return read(current(), 'PlaybackStatus') === 'Playing'; },
+        get canNext() { return read(current(), 'CanGoNext') !== false; },
+        get canPrevious() { return read(current(), 'CanGoPrevious') !== false; },
+        playPause() { call('PlayPause'); },
+        next() { call('Next'); },
+        previous() { call('Previous'); },
+        destroy() {
+            bus.signal_unsubscribe(subscription);
+            [...players.keys()].forEach(remove);
+        },
+    };
+}
+
 /** [quick-settings:control-failure]
  * One control that cannot be set up (a service or a part of GNOME Shell that
  * is not there, or works differently in this version) is left out and named
@@ -384,5 +534,21 @@ export function createControls(onChange) {
             entry('fullscreen', 'Full screen', 'view-fullscreen-symbolic', fullscreenControl,
                 {closesPanel: true, staysWhenUnavailable: true}),
         ],
+        output: (() => {
+            try {
+                return outputControl(onChange);
+            } catch (error) {
+                console.warn(`Quick settings: audio outputs left out: ${error.message}`);
+                return null;
+            }
+        })(),
+        media: (() => {
+            try {
+                return mediaControl(onChange);
+            } catch (error) {
+                console.warn(`Quick settings: media controls left out: ${error.message}`);
+                return null;
+            }
+        })(),
     };
 }

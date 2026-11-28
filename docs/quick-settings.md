@@ -11,8 +11,8 @@ far side, away from the pointer.
 | Part | What |
 |---|---|
 | Two sliders, one above the other | Screen brightness, then volume. Drag up and down, or use the scroll wheel or the arrow keys. |
-| Tiles beside them | The switches (Wi-Fi, Bluetooth, keyboard backlight, full screen; filled with the system's accent colour while on), then the custom add-ins you choose to show here. |
-| Under the tiles | The [earbuds group](earbuds.md), if installed. |
+| Tiles beside them | The switches (Wi-Fi, Bluetooth, keyboard backlight, full screen; filled with the system's accent colour while on), then the audio output tile if you switch it on, then the custom add-ins you choose to show here. |
+| At the bottom of the tile area | The [earbuds group](earbuds.md), if installed, and under it the media row (previous, play or pause, next) if you switch it on. Each is only there while it has something to show; the room between the tiles and these is left free. |
 
 The tile area is as narrow as holds everything in the card's height: one
 tile wide while that is enough, two or more when it is not.
@@ -51,6 +51,8 @@ its stylesheet and follows its settings and the panel opening and closing;
 |---|---|---|
 | `quick-settings` | The card is shown beside the panel | off |
 | `quick-settings-collapsed` | The card is folded away; only the handle shows | off |
+| `quick-settings-media` | The media row at the bottom of the tile area | off |
+| `quick-settings-output` | The audio output tile | off |
 
 The **Quick settings** group in the preferences has a switch for each.
 Which custom add-ins are tiles in the card is set for each add-in, on its
@@ -100,15 +102,16 @@ the card's height.
 <a id="quick-settings-group-height"></a>
 <a id="quick-settings-layout-tiles"></a>
 <a id="quick-settings-tile-rows"></a>
-<a id="quick-settings-bottom"></a>
+<a id="quick-settings-top-and-bottom"></a>
 ### `quick-settings:layout-tiles`, `quick-settings:tile-columns`, `quick-settings:group-height`, `quick-settings:tile-rows`
 
 The tile area adapts to what there is to show. The switches this computer
 has come first, then the add-ins, in rows from the top; under them the
 earbuds group, as wide as the area. `tileColumns()` picks the width: the
 fewest tiles per row (up to four) with which everything fits the card's
-height. The area sits at the bottom of the card (`quick-settings:bottom`),
-level with the panel's own buttons. Rows start at the left, so a row that is not full stays on the
+height. The tiles fill the area from the top; the earbuds group and, under
+it, the media row sit at its bottom; the room between is left free, for
+more tiles (`quick-settings:top-and-bottom`). Rows start at the left, so a row that is not full stays on the
 grid, and the tiles line up with those inside the earbuds group. `groupHeight()` gives the earbuds group's height for a width: one
 tile wide, its two levels and its modes are above each other; wider, the
 levels are side by side and the modes fill rows.
@@ -167,8 +170,9 @@ folds out from the panel's edge: it grows from that edge and fades in, in
 <a id="quick-settings-handle"></a>
 ## `quick-settings:collapse`, `quick-settings:handle`
 
-The handle is part of the card: a strip on its outer edge, as tall as the
-card. Pressing it changes the `quick-settings-collapsed` setting. Folded
+The handle is part of the card: its outer margin, as tall as the card,
+with a small arrow in it and no shape or colour of its own (faintly lit
+under the pointer). Pressing it changes the `quick-settings-collapsed` setting. Folded
 away, the controls are hidden and the card is only the strip, next to the
 panel, with its arrow pointing the other way; unfolding, the same shape
 extends and the controls fade in. Because it is a setting, the choice is
@@ -196,6 +200,93 @@ bottom edge, and the nearest of the two beyond them.
   value, so a slider's value has no effect on its size: the two sliders
   always share the card's height equally. The fill is set again whenever
   the slider is laid out, from the size it is drawn at.
+
+<a id="quick-settings-media"></a>
+<a id="quick-settings-media-row"></a>
+<a id="quick-settings-media-style"></a>
+<a id="quick-settings-media-setting"></a>
+<a id="quick-settings-media-preference"></a>
+## `quick-settings:media`, `quick-settings:media-row`, `quick-settings:media-style`, `quick-settings:media-setting`, `quick-settings:media-preference`
+
+With **Media controls** on (setting `quick-settings-media`, off by default),
+the tile area has a row at its very bottom, under the earbuds group, with
+three buttons that share its width: previous, play or pause, and next. The
+row has a card of its own around it, like the earbuds group. With the row,
+the tile area is at least two tiles wide, so that the buttons have room,
+and the tiles work with that much less height.
+
+The row is only there while a media player is running. Players are found
+through MPRIS, the D-Bus interface media players and browsers offer on the
+session bus. If several are running, the one that is playing counts; if
+none is, the one that played last, or else the newest. The play button
+shows what pressing it does (play or pause) and changes at once when
+pressed; previous and next are greyed out while the player has nothing to
+skip to.
+
+<a id="quick-settings-output"></a>
+<a id="quick-settings-output-tile"></a>
+<a id="quick-settings-output-chooser"></a>
+<a id="quick-settings-chooser-style"></a>
+<a id="quick-settings-output-setting"></a>
+<a id="quick-settings-output-preference"></a>
+## `quick-settings:output`, `quick-settings:output-tile`, `quick-settings:output-chooser`, `quick-settings:chooser-style`, `quick-settings:output-setting`, `quick-settings:output-preference`
+
+With **Audio output** on (setting `quick-settings-output`, off by default),
+a tile after the switches shows the icon of the audio output in use.
+Pressing it shows the list of outputs **over the clipboard panel**, exactly
+its size: a back row and one row per output, with its icon and its name; the output in use is filled with the system's
+accent colour. The quick settings card stays as it is beside it.
+
+The list is put away by choosing an output (which makes it the one in use),
+by the back row, and by a press or touch anywhere on the quick settings
+card, which then does nothing else. Each opening of the panel starts
+without the list.
+
+The tile is only there while there is more than one output to choose from.
+The outputs are those of GNOME Shell's own mixer, the same as in GNOME's
+sound settings, and choosing one sets the default output there. A name that
+does not fit is cut short with an ellipsis, and the list scrolls if there
+are more outputs than fit. Its background is the panel's own colour, solid
+also with the glass look, so that the history under it does not show
+through.
+
+<a id="quick-settings-output-safe-calls"></a>
+### `quick-settings:output-safe-calls`
+
+An output is named and pictured only by what its stream says about itself:
+its description, its name, its form factor (headphones, speakers, a
+screen) and its icon name. Nothing is asked of the mixer before it has
+heard from the sound service (its state is "ready").
+
+Two calls into GNOME's sound library must **not** be made here: the mixer's
+`lookup_device_from_stream()` and a stream's `get_port()`. For an output
+that has ports but no port in use yet, for one a Bluetooth output while it
+connects, the library follows an empty pointer. That is a crash in native
+code: GNOME Shell itself ends, and the whole session with it; a `try` in
+JavaScript cannot catch it. An earlier, unreleased state of this feature
+used the first call for nicer names and crashed the session that way.
+`tests/js/nativeCalls.test.mjs` fails if either call appears in our code
+again.
+
+<a id="quick-settings-outputs-hidden"></a>
+<a id="quick-settings-outputs-seen"></a>
+<a id="quick-settings-outputs-lists"></a>
+<a id="quick-settings-outputs-preference"></a>
+### Hiding and ordering outputs: `quick-settings:outputs-hidden`, `quick-settings:outputs-seen`, `quick-settings:outputs-lists`, `quick-settings:outputs-preference`
+
+**Audio outputs offered** in the preferences has one row per output: a
+switch to leave it out of the list, and buttons to move it up or down. The
+list in the card shows the outputs that are switched on, in that order; an
+output that is new comes last. The tile is hidden when fewer than two are
+left to offer.
+
+The preferences run apart from GNOME Shell and cannot ask the sound system
+which outputs there are. So the extension notes the outputs it sees, each
+with its lasting name in the sound system and the name shown, in the setting
+`quick-settings-outputs-seen` (at most 24; ones that are not connected go
+first when it is full). The preferences list these and store the order by
+rearranging the same setting; hidden outputs are kept, by their lasting
+names, in `quick-settings-outputs-hidden`. Both stay on this computer.
 
 <a id="quick-settings-switches"></a>
 <a id="quick-settings-tile-style"></a>

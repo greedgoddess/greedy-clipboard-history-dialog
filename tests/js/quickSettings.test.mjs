@@ -10,8 +10,8 @@ import Clutter from 'gi://Clutter';
 globalThis.global ??= {};
 globalThis.global.stage ??= {grab: () => ({dismiss() {}})};
 
-const {QuickSettings, cardOnLeft, predictArrowSide, tileColumns, groupHeight, verticalBox, valueAt, clamp, inColumns, tilesPerColumn,
-    SLIDER_FALLBACK_HEIGHT, SLIDER_STEP, SLIDER_WIDTH, TILE_SIZE, ROW_GAP}
+const {QuickSettings, symbolicName, offeredOutputs, mergeSeenOutputs, seenOutputs, cardOnLeft, predictArrowSide, tileColumns, groupHeight, verticalBox, valueAt, clamp, inColumns, tilesPerColumn,
+    SLIDER_FALLBACK_HEIGHT, SLIDER_STEP, SLIDER_WIDTH, TILE_SIZE, ROW_GAP, MEDIA_HEIGHT}
     = await import('../../feature/quickSettings.js');
 const {LargeSpacing} = await import('../../feature/largeSpacing.js');
 const {shownIn} = await import('../../feature/addinIcons.js');
@@ -25,6 +25,7 @@ function fakeSettings(values) {
         get_int: key => values[key],
         get_strv: key => values[key] ?? [],
         set_boolean(key, value) { this.set(key, value); },
+        set_strv(key, value) { this.set(key, value); },
         connect(signal, handler) { (this.handlers[signal] ??= []).push(handler); return 1; },
         disconnect() {},
         set(key, value) { values[key] = value; (this.handlers[`changed::${key}`] ?? []).forEach(h => h()); },
@@ -72,11 +73,13 @@ const parts = bin => {
     const row = bin.get_child();
     const side = row.children.find(child => child.has_style_class_name('greedy-quick-side'));
     const box = row.children.find(child => child !== side);
-    // shape: the card as drawn; card: the box of controls inside it.
+    // shape: the card as drawn.
     const shape = side.children.find(child => child.has_style_class_name('greedy-quick-card'));
     const handle = shape.children.find(child => child.has_style_class_name('greedy-quick-handle'));
-    const card = shape.children.find(child => child.has_style_class_name('greedy-quick-content'));
-    return {row, box, side, shape, handle, card};
+    // content: what folds away; card: its columns (sliders, tile area).
+    const content = shape.children.find(child => child.has_style_class_name('greedy-quick-content'));
+    const card = content.children.find(child => child.has_style_class_name('greedy-quick-columns'));
+    return {row, box, side, shape, handle, content, card};
 };
 
 test('values: a point on a slider, limits, columns of tiles', () => {
@@ -115,7 +118,8 @@ test('on: the card sits to the right of the panel, inside the popup; off or dest
     assert.ok(row.has_style_class_name('greedy-quick-row'));
     assert.deepEqual(row.children, [box, side], 'the panel\'s box and, lying on it in the layout, the card');
     assert.equal(card.children.length, 2, 'the column of sliders and the tile area');
-    assert.equal(card.children[1].y_align, Clutter.ActorAlign.END, 'the tiles sit at the bottom of the card');
+    assert.deepEqual(card.children[1].children.map(child => child.y_expand === true), [false, true],
+        'the tiles at the top, then free room that takes what is left');
     assert.deepEqual(names(rowsOf(card)), [['Wi-Fi'], ['Bluetooth']], 'the switches this computer has, one to a row');
     assert.equal(card.children[0].children.length, 2, 'brightness above volume');
     assert.equal(side.y_expand, true, 'as tall as the panel');
@@ -227,7 +231,7 @@ test('folding away: only the handle shows, and the choice is kept in the setting
     const settings = fakeSettings({'quick-settings': true, 'quick-settings-collapsed': true});
     const quick = new QuickSettings(menu, settings, 'css', {createControls: fakeControls().create});
     await tick();
-    const {shape, handle, card} = parts(bin);
+    const {shape, handle, content: card} = parts(bin);
     assert.equal(card.visible, false, 'starts folded, as it was left');
     assert.ok(shape.has_style_class_name('greedy-quick-collapsed'));
     assert.deepEqual(shape.children, [card, handle], 'the handle is part of the card');
@@ -254,7 +258,7 @@ test('the card goes beside the panel: right if it fits on the screen, otherwise 
     const settings = fakeSettings({'quick-settings': true, 'glass-look': true, 'large-spacing': true, 'glass-transparency': 30});
     const quick = new QuickSettings(menu, settings, 'css', {createControls: fakeControls().create});
     await tick();
-    const {row, side, shape, card, handle} = parts(bin);
+    const {row, side, shape, content: card, handle} = parts(bin);
     side.get_preferred_width = () => [200, 200];
     assert.deepEqual(row.children, [box, side], 'the card lies on the box in the layout: it takes no room');
     menu.open();
@@ -421,4 +425,156 @@ test('the tile area is as narrow as holds everything in the card\'s height', () 
     assert.equal(tileColumns(40, 4), 4, 'never wider than four');
     assert.ok(groupHeight(2, 4) < groupHeight(1, 4), 'two wide, the group is shorter');
     assert.equal(groupHeight(2, 0), groupHeight(3, 0), 'no modes: just the two levels side by side');
+});
+
+test('media row: at the bottom while there is a player and its setting is on', async () => {
+    const {menu, bin} = fakeMenu();
+    const {controls, create} = fakeControls();
+    const calls = [];
+    controls.media = {available: true, playing: false, canNext: true, canPrevious: true,
+        playPause() { calls.push('playPause'); }, next() { calls.push('next'); },
+        previous() { calls.push('previous'); }, destroy() { this.destroyed = true; }};
+    const settings = fakeSettings({'quick-settings': true, 'quick-settings-media': false});
+    const quick = new QuickSettings(menu, settings, 'css', {createControls: create});
+    await tick();
+    const {content, card} = parts(bin);
+    const media = card.children[1].children.at(-1);
+    assert.ok(media.has_style_class_name('greedy-quick-media'));
+    assert.ok(media.has_style_class_name('greedy-quick-group'), 'in a card of its own, like the earbuds group');
+    assert.deepEqual(content.children, [card], 'not above the sliders');
+    assert.deepEqual(card.children[1].children.map(child => child.style_class?.split(' ')[0] ?? ''),
+        ['greedy-quick-column', 'greedy-quick-free', 'greedy-quick-group'],
+        'tiles at the top, free room, the media row at the very bottom');
+    assert.equal(media.visible, false, 'its setting is off');
+    settings.set('quick-settings-media', true);
+    assert.equal(media.visible, true);
+    assert.deepEqual(names(rowsOf(card)), [['Wi-Fi', 'Bluetooth']], 'two tiles wide: the row\'s three buttons need the room');
+    const [previous, play, next] = media.children;
+    assert.deepEqual(media.children.map(button => button.child.icon_name),
+        ['media-skip-backward-symbolic', 'media-playback-start-symbolic', 'media-skip-forward-symbolic']);
+    assert.equal(play.child.icon_name, 'media-playback-start-symbolic');
+    play.emit('clicked');
+    assert.deepEqual(calls, ['playPause']);
+    assert.equal(play.child.icon_name, 'media-playback-pause-symbolic', 'shown at once');
+    next.emit('clicked');
+    previous.emit('clicked');
+    assert.deepEqual(calls, ['playPause', 'next', 'previous']);
+    controls.media.playing = true;
+    controls.media.canNext = false;
+    controls.onChange();
+    assert.equal(play.child.icon_name, 'media-playback-pause-symbolic');
+    assert.ok(next.has_style_class_name('greedy-quick-unavailable') && next.reactive === false, 'nothing to skip to');
+    assert.ok(!previous.has_style_class_name('greedy-quick-unavailable') && previous.reactive);
+    controls.media.available = false;
+    controls.onChange();
+    assert.equal(media.visible, false, 'no player: the row is gone');
+    quick.destroy();
+    assert.ok(controls.media.destroyed);
+    // The row's height is taken from what the tiles have: seven tiles fit
+    // one column of the panel, but not with the row above them.
+    assert.equal(tileColumns(7, null, 472), 1);
+    assert.equal(tileColumns(7, null, 472 - MEDIA_HEIGHT - 12), 2);
+    assert.equal(MEDIA_HEIGHT, TILE_SIZE + 12, 'a tile and the card around it');
+});
+
+test('audio output: a tile while there is a choice; it opens the list over the panel, and choosing puts it away', async () => {
+    assert.equal(symbolicName('audio-headphones'), 'audio-headphones-symbolic');
+    assert.equal(symbolicName('audio-card-symbolic'), 'audio-card-symbolic');
+    assert.equal(symbolicName(''), 'audio-speakers-symbolic');
+
+    const {menu, bin} = fakeMenu();
+    const {controls, create} = fakeControls();
+    let outputs = [{id: 1, key: 'alsa.speakers', name: 'Speakers – Built-in Audio', icon: 'audio-speakers', active: true}];
+    const selected = [];
+    controls.output = {outputs: () => outputs, select: id => selected.push(id), destroy() { this.destroyed = true; }};
+    const settings = fakeSettings({'quick-settings': true, 'quick-settings-output': true});
+    const quick = new QuickSettings(menu, settings, 'css', {createControls: create});
+    await tick();
+    const {content, card} = parts(bin);
+    assert.deepEqual(names(rowsOf(card)), [['Wi-Fi'], ['Bluetooth']], 'one output: nothing to choose, no tile');
+
+    outputs = [...outputs, {id: 7, key: 'bluez.earbuds', name: 'Earbuds', icon: 'audio-headphones', active: false}];
+    controls.onChange();
+    assert.deepEqual(names(rowsOf(card)), [['Wi-Fi'], ['Bluetooth'], ['Audio output: Speakers – Built-in Audio']],
+        'after the switches');
+    const tile = rowsOf(card)[2][0];
+    assert.equal(tile.child.icon_name, 'audio-speakers-symbolic', 'the icon of the output in use');
+
+    const {row, shape} = parts(bin);
+    const open = () => row.children.find(child => child.has_style_class_name('greedy-quick-chooser')) ?? null;
+    tile.emit('clicked');
+    const chooser = open();
+    assert.equal(row.children.at(-1), chooser, 'drawn over the clipboard panel: on top in the row, which is its size');
+    assert.equal(card.visible, true, 'the quick settings stay as they are');
+    const [back, scrolled] = chooser.children;
+    const [list] = scrolled.children;
+    assert.deepEqual(list.children.map(row => [row.accessible_name, row.has_style_class_name('greedy-quick-on')]),
+        [['Speakers – Built-in Audio', true], ['Earbuds', false]]);
+    list.children[1].emit('clicked');
+    assert.deepEqual(selected, [7]);
+    assert.equal(open(), null, 'chosen: the list is put away');
+
+    tile.emit('clicked');
+    open().children[0].emit('clicked');    // Back
+    assert.equal(open(), null);
+    // A press on the quick settings card puts the list away and does nothing else.
+    tile.emit('clicked');
+    const press = type => shape.emit('captured-event', {type: () => type});
+    assert.equal(press(Clutter.EventType.MOTION), undefined);
+    assert.ok(open(), 'moving over the card changes nothing');
+    shape.emit('captured-event', {type: () => Clutter.EventType.BUTTON_PRESS});
+    assert.equal(open(), null);
+    tile.emit('clicked');
+    shape.emit('captured-event', {type: () => Clutter.EventType.TOUCH_BEGIN});
+    assert.equal(open(), null, 'a touch too');
+    tile.emit('clicked');
+    menu.open();
+    assert.equal(open(), null, 'each opening of the panel starts without the list');
+
+    // The list scrolls if it is too long.
+    tile.emit('clicked');
+    const scroll = open().children[1];
+    assert.equal(scroll.vscrollbar_policy, St.PolicyType.AUTOMATIC);
+    assert.equal(scroll.hscrollbar_policy, St.PolicyType.NEVER);
+    open().children[0].emit('clicked');
+
+    // The outputs are noted for the preferences, which hide and order them.
+    assert.deepEqual(seenOutputs(settings.values['quick-settings-outputs-seen']).map(entry => entry.key),
+        ['alsa.speakers', 'bluez.earbuds']);
+    outputs = [...outputs, {id: 9, key: 'hdmi.tv', name: 'TV', icon: 'video-display', active: false}];
+    settings.set('quick-settings-outputs-hidden', ['bluez.earbuds']);
+    settings.set('quick-settings-outputs-seen',
+        ['hdmi.tv', 'bluez.earbuds', 'alsa.speakers'].map(key => JSON.stringify({key, name: key})));
+    tile.emit('clicked');
+    assert.deepEqual(open().children[1].children[0].children.map(choice => choice.accessible_name),
+        ['TV', 'Speakers – Built-in Audio'], 'the hidden one left out, the rest in the order set');
+    open().children[0].emit('clicked');
+    settings.set('quick-settings-outputs-hidden', ['bluez.earbuds', 'hdmi.tv']);
+    assert.deepEqual(names(rowsOf(card)), [['Wi-Fi'], ['Bluetooth']], 'one left to offer: no tile');
+    settings.set('quick-settings-outputs-hidden', []);
+
+    settings.set('quick-settings-output', false);
+    assert.deepEqual(names(rowsOf(card)), [['Wi-Fi'], ['Bluetooth']], 'setting off: no tile');
+    void back;
+    quick.destroy();
+    assert.ok(controls.output.destroyed);
+});
+
+test('outputs noted for the preferences keep the user\'s order; hidden ones are left out', () => {
+    const text = (key, name = key) => JSON.stringify({key, name});
+    const out = (key, name = key) => ({key, name});
+    const seen = [text('b'), text('a')];
+    assert.equal(mergeSeenOutputs(seen, [out('a'), out('b')]), seen, 'nothing new: the same list, nothing to write');
+    assert.deepEqual(mergeSeenOutputs(seen, [out('a'), out('c'), out('b', 'B!')]), [text('b', 'B!'), text('a'), text('c')],
+        'known ones keep their place and get their current name; new ones go to the end');
+    assert.deepEqual(mergeSeenOutputs(['junk', text('a')], [out('a')]), [text('a')]);
+    const many = Array.from({length: 24}, (_, i) => text(`old-${i}`));
+    const merged = mergeSeenOutputs(many, [out('new')]);
+    assert.equal(merged.length, 24, 'capped');
+    assert.ok(merged.includes(text('new')) && !merged.includes(text('old-0')), 'one that is not connected makes room');
+
+    const outputs = [out('a'), out('b'), out('c'), out('d')];
+    assert.deepEqual(offeredOutputs(outputs, ['b'], [text('c'), text('a')]).map(o => o.key), ['c', 'a', 'd'],
+        'in the order noted; one not noted yet comes last');
+    assert.deepEqual(offeredOutputs(outputs, [], []).map(o => o.key), ['a', 'b', 'c', 'd']);
 });

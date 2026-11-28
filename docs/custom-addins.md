@@ -160,10 +160,12 @@ buttons and the placement treat both alike
 ([`password-manager:targets`](password-managers.md#password-manager-targets)).
 
 <a id="custom-addins-preference"></a>
+<a id="custom-addins-add-row"></a>
 ## `custom-addins:preference`
 
 The **Custom add-ins** group in the preferences: one row per add-in with
-its name, what it does and its switch, then **Add**, **Import and export**,
+its name, what it does and its switch, then the row **Add an add-in**
+(`custom-addins:add-row`), **Import and export**,
 [Identify a window](#window-identifier-listen) and the activity log switch.
 
 <a id="custom-addins-addin-page"></a>

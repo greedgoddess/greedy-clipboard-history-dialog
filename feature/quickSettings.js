@@ -32,11 +32,14 @@ export const TILE_GAP = 12;           // Between tiles and between columns; quic
 export const CARD_EDGE = 15;          // The card's padding and border, on each side
 export const GROUP_EDGE = 6;           // The earbuds group's padding and border, on each side
 export const GROUP_GAP = 8;            // Between the rows in the group
+export const MEDIA_HEIGHT = TILE_SIZE + 2 * GROUP_EDGE;    // The media row in its card
 export const BATTERY_HEIGHT = 46;      // An earbud's icon with its level under it
 export const MAX_TILE_COLUMNS = 4;
 export const PANEL_HEIGHT = 472;      // Large spacing's panel, until the real height is known
 export const SLIDER_STEP = 0.05;      // One scroll step or arrow key press
 export const ROW_GAP = 8;               // Between the panel and the card; quickSettings.css
+export const MAX_SEEN_OUTPUTS = 24;
+const ELLIPSIZE_END = 3;                // Pango.EllipsizeMode.END
 export const REVEAL_DELAY_MS = 80;     // After the panel opened: its side is settled by then
 export const REVEAL_MS = 180;          // The card's fold-out
 const FOLLOW_UP_MS = [400, 1000, 2000];    // An add-in's new state may be reported a moment later
@@ -104,6 +107,83 @@ export function cardOnLeft(panel, width, workArea) {
     const fitsRight = panel.x + panel.width + width <= workArea.x + workArea.width;
     const fitsLeft = panel.x - width >= workArea.x;
     return !fitsRight && fitsLeft;
+}
+
+/** The keys of the outputs noted so far, in their order (see
+ * mergeSeenOutputs); entries that are not {key, name} are skipped. */
+export function seenOutputs(seen) {
+    return seen.flatMap(text => {
+        try {
+            const {key, name} = JSON.parse(text);
+            return typeof key === 'string' && key ? [{key, name: typeof name === 'string' ? name : key}] : [];
+        } catch {
+            return [];
+        }
+    });
+}
+
+/** [quick-settings:outputs-hidden]
+ * The outputs offered, in the user's order: all but those the user has
+ * hidden (by their lasting key), sorted as the list of outputs noted so far
+ * is, which the preferences let the user rearrange.
+ * See docs/quick-settings.md#quick-settings-output */
+export function offeredOutputs(outputs, hidden, seen = []) {
+    const order = seenOutputs(seen).map(entry => entry.key);
+    const place = output => {
+        const index = order.indexOf(output.key);
+        return index < 0 ? order.length : index;
+    };
+    return outputs.filter(output => !hidden.includes(output.key))
+        .map((output, index) => ({output, index}))
+        .sort((a, b) => place(a.output) - place(b.output) || a.index - b.index)
+        .map(({output}) => output);
+}
+
+/** [quick-settings:outputs-seen]
+ * The list of outputs noted so far, for the preferences, which cannot ask
+ * the sound system themselves: JSON texts {key, name}. The order is the
+ * user's (the preferences rearrange it) and is kept: a known output keeps
+ * its place and gets its current name; a new one is added at the end. Over
+ * MAX_SEEN_OUTPUTS, entries that are not connected go first. Returns the
+ * same list object if nothing changed, so that nothing is written then.
+ * See docs/quick-settings.md#quick-settings-output */
+export function mergeSeenOutputs(seen, outputs) {
+    const names = new Map(outputs.map(output => [output.key, output.name]));
+    let entries = seenOutputs(seen).map(entry => ({...entry, name: names.get(entry.key) ?? entry.name}));
+    const known = new Set(entries.map(entry => entry.key));
+    for (const output of outputs) {
+        if (!known.has(output.key)) {
+            known.add(output.key);
+            entries.push({key: output.key, name: output.name});
+        }
+    }
+    while (entries.length > MAX_SEEN_OUTPUTS) {
+        const gone = entries.findIndex(entry => !names.has(entry.key));
+        entries = entries.filter((entry, index) => index !== (gone < 0 ? 0 : gone));
+    }
+    const merged = entries.map(({key, name}) => JSON.stringify({key, name}));
+    return merged.length === seen.length && merged.every((text, index) => text === seen[index]) ? seen : merged;
+}
+
+/** An icon name in its symbolic form, which takes the theme's colour. */
+export function symbolicName(name) {
+    if (!name)
+        return 'audio-speakers-symbolic';
+    return name.endsWith('-symbolic') ? name : `${name}-symbolic`;
+}
+
+/** An icon and a text beside it, for a row in a list in the card. The text
+ * is cut short with an ellipsis where the row is too narrow. */
+function choiceContent(iconName, text) {
+    const content = new St.BoxLayout({style_class: 'greedy-quick-choice-content'});
+    content.add_child(new St.Icon({style_class: 'greedy-quick-choice-icon', icon_name: iconName}));
+    const label = new St.Label({
+        style_class: 'greedy-quick-choice-label', text, y_align: Clutter.ActorAlign.CENTER, x_expand: true,
+    });
+    if (label.clutter_text)
+        label.clutter_text.ellipsize = ELLIPSIZE_END;
+    content.add_child(label);
+    return content;
 }
 
 /** Changes an actor's properties with a short animation where GNOME Shell
@@ -178,7 +258,9 @@ export class QuickSettings {
         this._theme.load_stylesheet(stylesheet);
 
         this._settingsIds = ['changed::quick-settings', 'changed::quick-settings-collapsed',
-            'changed::quick-settings-earbuds', 'changed::custom-addins']
+            'changed::quick-settings-earbuds', 'changed::quick-settings-media', 'changed::quick-settings-output',
+            'changed::quick-settings-outputs-hidden', 'changed::quick-settings-outputs-seen',
+            'changed::custom-addins']
             .map(signal => settings.connect(signal, () => this._update()));
         this._openStateId = menu.connect('open-state-changed', (_menu, open) => {
             if (open)
@@ -210,6 +292,8 @@ export class QuickSettings {
             this._detach();
         if (!this.active)
             return;
+        this._syncMedia();
+        this._syncOutput();
         this._updateEarbuds();
         this._applyCollapsed({animate: Boolean(this._unfolding)});
         this._rebuildAddins();
@@ -228,7 +312,8 @@ export class QuickSettings {
                     this._layoutTiles();
                     this._applyCollapsed();
                 });
-                this._tileArea.add_child(this._earbuds.actor);
+                // After the tiles and the free room, above the media row.
+                this._tileArea.insert_child_at_index(this._earbuds.actor, 2);
             } catch (error) {
                 console.warn(`Quick settings: earbuds left out: ${error.message}`);
                 this._earbuds = null;
@@ -296,6 +381,10 @@ export class QuickSettings {
         this._side = null;
         this._card = null;
         this._content = null;
+        this._columns = null;
+        this._mediaRow = null;
+        this._outputTile = null;
+        this._chooser = null;
         this._sliders = [];
         this._switches = [];
         this._addinTiles = [];
@@ -325,7 +414,10 @@ export class QuickSettings {
         // One shape: the controls and, on the outer edge, the handle. Folded
         // away, the controls are hidden and the shape is just the handle.
         this._card = new St.BoxLayout({style_class: 'greedy-quick-card', x_expand: true});
-        this._content = new St.BoxLayout({style_class: 'greedy-quick-content'});
+        // The controls: the columns (sliders, tile area).
+        this._content = verticalBox('greedy-quick-content');
+        this._columns = new St.BoxLayout({style_class: 'greedy-quick-columns', y_expand: true});
+        this._content.add_child(this._columns);
         this._card.add_child(this._content);
         this._card.add_child(this._handle);
         this._side.add_child(this._card);
@@ -349,15 +441,19 @@ export class QuickSettings {
                 this._switches = controls.switches.map(entry => this._switchTile(entry));
                 this._sliders.forEach(slider => this._sliderColumn.add_child(slider.actor));
                 this._tileArea = verticalBox('greedy-quick-column greedy-quick-tile-area');
-                // [quick-settings:bottom] The tiles sit at the bottom of the
-                // card, where the panel's own buttons are.
+                // [quick-settings:top-and-bottom] The tiles fill the area from
+                // the top; the earbuds group and, under it, the media row
+                // sit at the bottom. The room between them is left free,
+                // for more tiles.
                 // See docs/quick-settings.md#quick-settings-responsive
                 this._tileArea.y_expand = true;
-                this._tileArea.y_align = Clutter.ActorAlign.END;
                 this._grid = verticalBox('greedy-quick-column');
                 this._tileArea.add_child(this._grid);
-                this._content.add_child(this._sliderColumn);
-                this._content.add_child(this._tileArea);
+                this._tileArea.add_child(new St.Widget({style_class: 'greedy-quick-free', y_expand: true}));
+                this._columns.add_child(this._sliderColumn);
+                this._columns.add_child(this._tileArea);
+                this._buildMedia(controls.media ?? null);
+                this._buildOutput(controls.output ?? null);
                 this._updateEarbuds();
                 this._rebuildAddins();
                 this._applyCollapsed();
@@ -482,6 +578,208 @@ export class QuickSettings {
             slider.entry.control.set(slider.value);
     }
 
+    /** [quick-settings:media-row]
+     * The media row at the bottom of the tile area, under the earbuds
+     * group: previous, play or pause, and next, for the media player in
+     * use. The three buttons share the area's width. The row
+     * is only there while its setting is on and there is a player.
+     * See docs/quick-settings.md#quick-settings-media */
+    _buildMedia(media) {
+        this._media = media;
+        if (!media)
+            return;
+        const button = (name, action) => {
+            const icon = new St.Icon({style_class: 'greedy-quick-tile-icon'});
+            const actor = new St.Button({
+                style_class: 'greedy-quick-tile greedy-quick-media-button', can_focus: true,
+                accessible_name: name, child: icon, x_expand: true,
+            });
+            actor.set_height(TILE_SIZE);
+            actor.connect('clicked', action);
+            return {actor, icon};
+        };
+        this._playButton = button('Play or pause', () => {
+            media.playPause();
+            this._showPlaying(!this._playing);    // At once; the player's answer follows
+        });
+        this._nextButton = button('Next', () => media.next());
+        this._nextButton.icon.icon_name = 'media-skip-forward-symbolic';
+        this._previousButton = button('Previous', () => media.previous());
+        this._previousButton.icon.icon_name = 'media-skip-backward-symbolic';
+        // A card of its own around the buttons, like the earbuds group's.
+        this._mediaRow = new St.BoxLayout({
+            style_class: 'greedy-quick-group greedy-quick-media', reactive: true, track_hover: true,
+        });
+        this._mediaRow.add_child(this._previousButton.actor);
+        this._mediaRow.add_child(this._playButton.actor);
+        this._mediaRow.add_child(this._nextButton.actor);
+        this._tileArea.add_child(this._mediaRow);    // At the very bottom
+        this._syncMedia();
+        this._syncOutput();
+    }
+
+    _showPlaying(playing) {
+        this._playing = Boolean(playing);
+        this._playButton.icon.icon_name = this._playing
+            ? 'media-playback-pause-symbolic' : 'media-playback-start-symbolic';
+        this._playButton.actor.accessible_name = this._playing ? 'Pause' : 'Play';
+    }
+
+    /** Whether the media row is shown: its setting is on and there is a player. */
+    _syncMedia() {
+        if (!this._mediaRow)
+            return false;
+        let shown = false;
+        try {
+            shown = this._settings.get_boolean('quick-settings-media') && Boolean(this._media.available);
+            if (shown) {
+                this._showPlaying(this._media.playing);
+                // Greyed out while the player has nothing to skip to.
+                for (const [button, can] of [[this._nextButton, this._media.canNext],
+                    [this._previousButton, this._media.canPrevious]]) {
+                    button.actor.reactive = Boolean(can);
+                    button.actor.can_focus = Boolean(can);
+                    if (can)
+                        button.actor.remove_style_class_name('greedy-quick-unavailable');
+                    else
+                        button.actor.add_style_class_name('greedy-quick-unavailable');
+                }
+            }
+        } catch (error) {
+            if (!this._mediaFailed)
+                console.warn(`Quick settings: media controls left out: ${error.message}`);
+            this._mediaFailed = true;
+        }
+        this._mediaRow.visible = shown;
+        return shown;
+    }
+
+    /** [quick-settings:output-tile]
+     * The audio output tile, after the switches: it shows the icon of the
+     * output in use and opens the list of outputs (_showChooser). Only
+     * there while its setting is on and there is more than one output.
+     * See docs/quick-settings.md#quick-settings-output */
+    _buildOutput(output) {
+        this._output = output;
+        if (!output)
+            return;
+        const icon = new St.Icon({style_class: 'greedy-quick-tile-icon', icon_name: 'audio-speakers-symbolic'});
+        const actor = new St.Button({
+            style_class: 'greedy-quick-tile', can_focus: true, accessible_name: 'Audio output', child: icon,
+        });
+        actor.set_size(TILE_SIZE, TILE_SIZE);
+        actor.visible = false;
+        actor.connect('clicked', () => this._showChooser());
+        this._outputTile = {entry: {id: 'output', name: 'Audio output'}, actor, icon};
+        this._syncOutput();
+    }
+
+    _syncOutput() {
+        if (!this._outputTile)
+            return;
+        let outputs = [];
+        try {
+            if (this._settings.get_boolean('quick-settings-output')) {
+                const all = this._output.outputs();
+                // For the preferences: which outputs there are to hide.
+                const seen = this._settings.get_strv('quick-settings-outputs-seen');
+                const merged = mergeSeenOutputs(seen, all);
+                if (merged !== seen)
+                    this._settings.set_strv('quick-settings-outputs-seen', merged);
+                outputs = offeredOutputs(all, this._settings.get_strv('quick-settings-outputs-hidden'), merged);
+            }
+        } catch (error) {
+            if (!this._outputFailed)
+                console.warn(`Quick settings: audio outputs left out: ${error.message}`);
+            this._outputFailed = true;
+        }
+        const active = outputs.find(output => output.active);
+        this._outputTile.actor.visible = outputs.length > 1;
+        this._outputTile.icon.icon_name = symbolicName(active?.icon);
+        this._outputTile.actor.accessible_name = active ? `Audio output: ${active.name}` : 'Audio output';
+        if (this._chooser)
+            this._fillChooser(outputs);
+    }
+
+    /** [quick-settings:output-chooser]
+     * The list of audio outputs, shown over the clipboard panel, exactly its
+     * size: a back row and one row per output, the one in use filled with
+     * the system's accent colour. Choosing one makes it the output in use
+     * and puts the list away; so do the back row and a press anywhere on
+     * the quick settings card.
+     * See docs/quick-settings.md#quick-settings-output */
+    _showChooser() {
+        if (this._chooser || !this._output)
+            return;
+        this._chooser = verticalBox('greedy-quick-chooser');
+        this._chooser.y_expand = true;
+        const back = new St.Button({
+            style_class: 'greedy-quick-choice greedy-quick-chooser-back', can_focus: true,
+            accessible_name: 'Back', x_expand: true,
+            child: choiceContent('go-previous-symbolic', 'Audio output'),
+        });
+        back.connect('clicked', () => this._hideChooser());
+        this._chooser.add_child(back);
+        // The list scrolls if there are more outputs than fit.
+        this._chooserList = verticalBox('greedy-quick-chooser-list');
+        const scroll = new St.ScrollView({
+            style_class: 'greedy-quick-chooser-scroll', y_expand: true, overlay_scrollbars: true,
+            hscrollbar_policy: St.PolicyType.NEVER, vscrollbar_policy: St.PolicyType.AUTOMATIC,
+        });
+        scroll.set_child(this._chooserList);
+        this._chooser.add_child(scroll);
+        // Over the clipboard panel, exactly its size: the row is as large
+        // as the panel's box, and the list fills the row. The quick
+        // settings stay as they are beside it.
+        this._chooser.x_expand = true;
+        this._chooser.style = this._solidBackground ?? null;
+        this._row.add_child(this._chooser);
+        // A press or touch anywhere on the quick settings card puts the
+        // list away, and does nothing else.
+        this._dismissId = this._card.connect('captured-event', (_actor, event) => {
+            const type = event.type();
+            if (type !== Clutter.EventType.BUTTON_PRESS && type !== Clutter.EventType.TOUCH_BEGIN)
+                return Clutter.EVENT_PROPAGATE;
+            this._hideChooser();
+            return Clutter.EVENT_STOP;
+        });
+        this._syncOutput();
+    }
+
+    _fillChooser(outputs) {
+        for (const row of this._chooserList.get_children())
+            row.destroy();
+        const colour = accentColour();
+        for (const output of outputs) {
+            const row = new St.Button({
+                style_class: 'greedy-quick-choice', can_focus: true, accessible_name: output.name, x_expand: true,
+                child: choiceContent(symbolicName(output.icon), output.name),
+            });
+            if (output.active) {
+                row.add_style_class_name('greedy-quick-on');
+                row.style = colour ? `background-color: ${colour};` : null;
+            }
+            row.connect('clicked', () => {
+                this._output.select(output.id);
+                this._hideChooser();
+            });
+            this._chooserList.add_child(row);
+        }
+    }
+
+    _hideChooser() {
+        if (!this._chooser)
+            return;
+        if (this._dismissId) {
+            this._card.disconnect(this._dismissId);
+            this._dismissId = 0;
+        }
+        this._chooser.destroy();
+        this._chooser = null;
+        this._chooserList = null;
+        this._syncOutput();    // The tile's icon up to date
+    }
+
     /** [quick-settings:switches]
      * A switch as a square tile with the control's icon: filled with the
      * system's accent colour while on.
@@ -556,6 +854,8 @@ export class QuickSettings {
                 this._setSlider(slider, control.value ?? 0, false);
         });
         each(this._switches, (tile, control) => this._showSwitch(tile, control.value === true));
+        this._syncMedia();
+        this._syncOutput();
         this._layoutTiles();
     }
 
@@ -604,14 +904,21 @@ export class QuickSettings {
     _layoutTiles() {
         if (!this._grid)
             return;
-        const tiles = [...(this._switches ?? []).filter(tile => tile.actor.visible), ...this._addinTiles ?? []];
+        const tiles = [...(this._switches ?? []).filter(tile => tile.actor.visible),
+            ...(this._outputTile?.actor.visible ? [this._outputTile] : []), ...this._addinTiles ?? []];
         const group = this._earbuds?.actor.visible ? this._earbuds : null;
-        const columns = tileColumns(tiles.length, group ? group.modesShown : null, this._menu.box.height);
-        const layout = `${columns}:${group ? group.modesShown : '-'}:${tiles.map(tile => tile.entry?.id ?? tile.provider.id).join(',')}`;
+        // The media row at the top takes its height from what the tiles have.
+        const media = this._mediaRow?.visible ? MEDIA_HEIGHT + TILE_GAP : 0;
+        const panel = this._menu.box.height > 0 ? this._menu.box.height : PANEL_HEIGHT;
+        // The media row's three buttons need an area two tiles wide.
+        const columns = Math.max(tileColumns(tiles.length, group ? group.modesShown : null, panel - media),
+            media ? 2 : 1);
+        const layout = `${columns}:${media}:${group ? group.modesShown : '-'}:${tiles.map(tile => tile.entry?.id ?? tile.provider.id).join(',')}`;
         if (layout === this._layout)
             return;
         this._layout = layout;
-        const hidden = (this._switches ?? []).filter(tile => !tile.actor.visible);
+        const hidden = [...this._switches ?? [], ...(this._outputTile ? [this._outputTile] : [])]
+            .filter(tile => !tile.actor.visible);
         for (const tile of [...tiles, ...hidden])
             tile.actor.get_parent()?.remove_child(tile.actor);
         for (const row of this._grid.get_children())
@@ -624,12 +931,12 @@ export class QuickSettings {
         }
         // With the earbuds group under them, the tiles line up with the
         // tiles inside the group's card.
-        if (group)
+        if (group || media)
             this._grid.add_style_class_name('greedy-quick-inset');
         else
             this._grid.remove_style_class_name('greedy-quick-inset');
         this._grid.visible = tiles.length > 0;
-        this._tileArea.visible = tiles.length > 0 || Boolean(group);
+        this._tileArea.visible = tiles.length > 0 || Boolean(group) || Boolean(media);
         this._earbuds?.layout?.(columns);
     }
 
@@ -715,6 +1022,11 @@ export class QuickSettings {
                 parent.set_child_at_index(child, index);
         });
         order(this._card, this._onLeft ? [this._handle, this._content] : [this._content, this._handle]);
+        // For the stylesheet: which edge of the card the handle is on.
+        if (this._onLeft)
+            this._card.add_style_class_name('greedy-quick-on-left');
+        else
+            this._card.remove_style_class_name('greedy-quick-on-left');
         this._applyCollapsed();
         this._positionSide();
     }
@@ -797,10 +1109,14 @@ export class QuickSettings {
             // The box's own colour is already see-through with the glass
             // look; its alpha is not read, so the same amount is applied once.
             background = glassBackground(colour, glass ? this._settings.get_int('glass-transparency') : 0);
+            // For what is drawn over the panel (the list of outputs): solid,
+            // so that the history under it does not show through.
+            this._solidBackground = glassBackground(colour, 0);
         } catch {
             // Colour not available: the stylesheet's fallback is used
         }
         this._card.style = background;
+        this._hideChooser();    // Each opening starts with the controls
         this._layoutTiles();
         this._placeSide(this._sideByRoom(true));
         this._side.opacity = 0;
@@ -836,6 +1152,8 @@ export class QuickSettings {
     _destroyControls() {
         for (const entry of [...this._controls?.sliders ?? [], ...this._controls?.switches ?? []])
             entry.control.destroy();
+        this._controls?.media?.destroy();
+        this._controls?.output?.destroy();
         this._controls = null;
     }
 

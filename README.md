@@ -40,8 +40,9 @@ preferences:
   [custom add-ins](docs/custom-addins.md).
 - **Quick settings** (optional, not installed by default): a second card
   beside the panel with sliders for screen brightness and volume, switches
-  for Wi-Fi, Bluetooth, the keyboard backlight and full screen, and the
-  custom add-ins you choose, as tiles; it can be folded away. Install them
+  for Wi-Fi, Bluetooth, the keyboard backlight and full screen, the custom
+  add-ins you choose, as tiles, and, if switched on, media controls and a
+  list of audio outputs; it can be folded away. Install them
   with `./install.sh --with-quick-settings`; see
   [quick settings](docs/quick-settings.md).
 - **Earbuds** (optional, not installed by default): a group in the quick
@@ -181,8 +182,8 @@ installing it.
 | Hover preview | A GNOME desktop | By hand, with [its checklist](docs/hover-preview.md#testing) |
 | Gestures | A GNOME desktop with a touchscreen and touchpad | By hand, with [its checklist](docs/gestures.md#testing) |
 | Custom add-ins: commands, shortcut presses, window placement | A GNOME desktop | By hand, with [its checklist](docs/custom-addins.md#testing); checked by hand for 1.5.0: command add-ins, states and their icons, export and import |
-| Earbuds group: battery levels, noise control modes | A GNOME desktop with EarPort and earbuds | By hand, with [its checklist](docs/earbuds.md#testing); seen working for 1.6.0: levels and the mode in use |
-| Quick settings: sliders, switches, folding away, placement | A GNOME desktop | By hand, with [its checklist](docs/quick-settings.md#testing); checked by hand for 1.6.0: placement, folding, sliders, switches |
+| Earbuds group: battery levels, noise control modes | A GNOME desktop with EarPort and earbuds | By hand, with [its checklist](docs/earbuds.md#testing); seen working for 1.7.0: levels and the mode in use, hidden without earbuds |
+| Quick settings: sliders, switches, folding away, placement | A GNOME desktop | By hand, with [its checklist](docs/quick-settings.md#testing); checked by hand for 1.7.0: placement, folding, sliders, switches, media controls, audio output |
 
 ### Verified GNOME Shell versions
 
@@ -203,7 +204,7 @@ in [the testing checklist](docs/cursor-follow.md#testing).
 This project's version is in [`VERSION`](VERSION) and the
 [changelog](CHANGELOG.md); releases are tagged `vX.Y.Z` on GitHub. The
 installed extension shows both versions, for example
-`1.6.0 (Clipboard History 1.0, release 3)`; `build/BUILD-INFO` and the
+`1.7.0 (Clipboard History 1.0, release 3)`; `build/BUILD-INFO` and the
 `build-info.json` inside each build record the full provenance.
 
 ## Development
