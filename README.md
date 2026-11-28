@@ -166,7 +166,7 @@ installing it.
 <!-- tested-releases:start -->
 | Release | GNOME Shell (release) | Tested on | Manual checks | Date |
 | --- | --- | --- | --- | --- |
-| 1.0 (3) | 46, 47, 48, 49, 50, 51 | GNOME Shell 51.1 | 8 of 8 passed | 2026-11-28 |
+| 1.0 (3) | 46, 47, 48, 49, 50, 51 | GNOME Shell 51.1 | 10 of 10 passed | 2026-11-28 |
 <!-- tested-releases:end -->
 
 ### What is verified where

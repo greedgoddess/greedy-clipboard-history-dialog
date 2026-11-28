@@ -16,7 +16,7 @@
       "unit tests",
       "build checks",
       "headless GNOME Shell smoke test",
-      "manual checks: 8 of 8 passed"
+      "manual checks: 10 of 10 passed"
     ],
     "manual_checks": {
       "Open at mouse pointer": "passed",
@@ -26,9 +26,11 @@
       "Large spacing": "passed",
       "Password managers (1Password)": "passed",
       "Gestures": "passed",
-      "Custom add-ins": "passed"
+      "Custom add-ins": "passed",
+      "Quick settings": "passed",
+      "Earbuds (EarPort)": "passed"
     },
     "date": "2026-11-28",
-    "feature_commit": "e03db50"
+    "feature_commit": "64fe962"
   }
 ]
