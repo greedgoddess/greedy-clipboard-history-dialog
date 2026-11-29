@@ -1,0 +1,110 @@
+# Project record
+
+The record of this project: map, state, plan, decisions and history. It is
+the source for `BRIEF.md`. Created 2026-11-29 from the repository and the
+conversation of that day; facts not checked against the repository are marked
+"unverified".
+
+## Map
+
+- **What it is:** a GNOME Shell extension that adds features to Clipboard
+  History (`clipboard-history@manouchehr`) without changing its code. UUID
+  `greedy-clipboard-history-dialog@greedgoddess`. Overview in `README.md`.
+- **Repository:** https://github.com/greedgoddess/greedy-clipboard-history-dialog,
+  default branch `main`. Local folder
+  `/home/dev/.t3/projects/greedy-clipboard-history-dialog`.
+- **Folders:** `feature/` (extension code), `scripts/` (patcher, upstream
+  lookup, shared shell helpers), `tests/`, `docs/` (one page per feature,
+  `docs/images/`), `docs/project/` (this record). Root scripts: `build.sh`,
+  `install.sh`, `release-asset.sh`, `verify.sh`, `update.sh`, `uninstall.sh`,
+  `uninstall-previous-version.sh`, `update-test-and-push.sh`.
+- **Documents:** `CONTRIBUTING.md` (build, test, release, script tags),
+  `SECURITY.md`, `NOTICE`, `CHANGELOG.md`, `tested-releases.json` (tested
+  releases of the original and their manual checks).
+- **Outside the folder:** `.claude/handover.md` (local, not in Git; the
+  repository wins where they disagree); the agent's memory under
+  `~/.claude/projects/` for this folder. On machines it is installed on:
+  `~/.local/share/gnome-shell/extensions/<UUID>/`,
+  `~/.local/share/greedy-clipboard-history-dialog/`, `~/.cache/<UUID>/`,
+  `~/.config/<UUID>/`, dconf path
+  `/org/gnome/shell/extensions/greedy-clipboard-history-dialog/`.
+- **Threads:** this project's developer thread (Claude). Linked by exception
+  E2 to the kohaku-ph3nix-private developer thread, which installs this
+  extension on the Chromebook through `ph3nix-base-private`
+  (`ansible/tasks/clipboard.yml`, as reported by that thread on 2026-11-29;
+  unverified here).
+
+## State
+
+As of 2026-11-29.
+
+- Released: 1.7.0, tag `v1.7.0` on commit `b9e9a0c` (= `origin/main`,
+  checked 2026-11-29). Ten of ten manual checks recorded as passed on
+  2026-11-28 on GNOME Shell 51.1; GNOME Shell 46 to 50 untested.
+- In progress, branch `feature/release-zip`: `release-asset.sh` packs a
+  tested build into a release zip with a SHA-256 file; `install.sh --from-zip
+  FILE` installs it without network or a running GNOME Shell (decisions D2 to
+  D5). The installer tests pass in the sandbox; the zip has not been built
+  from a real build or installed on a GNOME machine.
+- Waiting for the owner:
+  - D6, the update notice for installs from a release zip (managed mode).
+  - Approval of `CLAUDE.md` (untracked, written 2026-11-29).
+  - Switching code tags to `[doc:<id>]` with one `docs/CODE.md`, as the
+    global rules require; not started.
+  - Merge of `feature/release-zip`, then a release with the zip attached.
+- Other open items: confirm that the GitHub release page of v1.7.0 exists
+  (not checked: `gh` is not installed in this environment); README
+  screenshots show 1.2.0; the README table "Verified GNOME Shell versions"
+  lacks columns for gestures, add-ins, quick settings and earbuds.
+- The hosted CI workflow runs on every push to every branch, which the global
+  rules ask to change; a proposal is pending.
+
+## Plan
+
+- Goal: a tested, optional set of features for Clipboard History on GNOME
+  Shell, installable by hand and by configuration management.
+- Next milestone: a release with an offline-installable zip. Exit criteria:
+  D6 decided and implemented; full test suite and CI commands pass; the zip of
+  the release is installed with `--from-zip` on a GNOME 51 machine and the
+  manual checks pass; the zip and `.sha256` are attached to the release.
+- Out of scope: changes to the original's code; a KDE Plasma rebuild, on hold
+  by the owner's decision until KDE Plasma ships native, customisable touch
+  gestures (from the handover; unverified here).
+
+## Decisions
+
+Decisions before 2026-11-29 are summarised in `.claude/handover.md`
+("Project rules") and are not yet numbered here.
+
+- **D1 (2026-11-29, owner, relayed by the kohaku developer thread):** for
+  ph3nix releases, components are installed from release artifacts. In the
+  owner's words: "bundle a pinned dependency release with the installer at
+  ph3nix release, but pre-archive it and default to live-downloading the
+  newest release, if network is available". Replaces the install from a
+  developer checkout of `main`.
+- **D2 (2026-11-29, owner):** Ansible does not pin this extension. In the
+  owner's words: "ansible should not pin the install, just cache a fresh
+  release, to make sure offline install is possible."
+- **D3 (2026-11-29, owner):** each release carries a ready-built extension
+  zip with a published SHA-256, not a source archive. Owner's answer to the
+  proposal: "approved".
+- **D4 (2026-11-29, owner):** the zip may contain the original's code, with
+  its licence and copyright notices; NOTICE says so. Owner's answer: "yes.
+  agreed".
+- **D5 (2026-11-29, owner):** `install.sh --from-zip FILE` installs a release
+  zip without a running GNOME Shell. Owner's answer: "yes".
+- **D6 (open):** the update notice for installs from a release zip: (a) none,
+  recommended, or (b) a notice that the system configuration updates the
+  extension.
+
+## History
+
+- 2026-11-05: first version (`a2d8630`).
+- 2026-11-08: 1.0.2 (`6de4be3`), 1.1.0 (`fd7abae`).
+- 2026-11-09: 1.2.0 (`f00d4e7`), 1.3.0 (`809e7de`), 1.3.1 (`25ac8bd`),
+  1.3.2 (`37784b1`), 1.4.0 (`ece5f09`).
+- 2026-11-28: 1.5.0 (`a510ac2`), 1.6.0 (`21d7ed1`), 1.7.0 (`b9e9a0c`).
+  Release contents: `CHANGELOG.md`.
+- 2026-11-29: install guidance sent to the kohaku developer thread; project
+  record created; release zip and `--from-zip` on branch
+  `feature/release-zip`.

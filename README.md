@@ -139,6 +139,14 @@ is empty. After updating the source files, run `./build.sh` before
 `./install.sh`; the installer warns when the source files are newer than the
 build.
 
+**From a release zip, without network access:** each release after 1.7.0
+has `greedy-clipboard-history-dialog-<version>.zip` and its `.sha256`
+attached. `./install.sh --from-zip FILE` installs it from any copy of this
+project, or unpack it and run its own `./install.sh`. No build, no network and
+no running GNOME Shell are needed; run it inside `dbus-run-session` when there
+is no session bus. See
+[CONTRIBUTING.md](CONTRIBUTING.md#install-from-zip).
+
 **From Clipboard History or an earlier version of this project:** run
 `./uninstall-previous-version.sh` before `./install.sh`. It copies your
 history and settings over, then removes the old extension.

@@ -3,6 +3,16 @@
 Versions of this project. The Clipboard History release each build is based
 on is listed in the README under "Tested releases".
 
+## Unreleased
+
+- Releases: each GitHub release carries a ready-built zip of the extension
+  with a SHA-256 checksum, made by `./release-asset.sh`. It installs without
+  network access.
+- Installer: `./install.sh --from-zip FILE` installs a release zip, checking
+  `FILE.sha256` when it is there. An unpacked zip installs with its own
+  `./install.sh`. Neither needs a running GNOME Shell; the extension starts
+  at the next login.
+
 ## 1.7.0 — 2026-11-28
 
 - Quick settings: audio output, optional and off by default (Preferences

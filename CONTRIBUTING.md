@@ -107,8 +107,16 @@ signing key).
 
    `git tag -v` needs `gpg.ssh.allowedSignersFile` set; GitHub shows the
    tag as **Verified** once it is pushed.
-3. Create the GitHub release from that tag, with the changelog section as
-   notes.
+3. Pack the release zip from the tested build and attach it, with its
+   checksum, to the GitHub release created from that tag (changelog section
+   as notes):
+
+   ```bash
+   ./release-asset.sh
+   gh release create vX.Y.Z --verify-tag --notes-file NOTES.md \
+       dist/greedy-clipboard-history-dialog-X.Y.Z.zip \
+       dist/greedy-clipboard-history-dialog-X.Y.Z.zip.sha256
+   ```
 
 ## Screenshots
 
@@ -137,3 +145,36 @@ for screenshots with a wallpaper gradient, which PNG compresses poorly.
 is empty. After changing files in `feature/`, run `./build.sh` first. The
 installer warns when a source file is newer than the build, because those
 changes would otherwise not be installed, without any other sign of it.
+
+<a id="release-asset-zip"></a>
+## `release-asset:zip`
+
+`./release-asset.sh` packs `build/` into
+`dist/greedy-clipboard-history-dialog-<version>.zip` and writes its SHA-256
+to the same name with `.sha256` added. It packs only a build of a tested
+release whose `project_version` is the checkout's `VERSION`, and refuses when
+source files are newer than the build. The zip has one top folder,
+`greedy-clipboard-history-dialog-<version>/`, holding `install.sh`,
+`uninstall.sh`, `uninstall-previous-version.sh`, `verify.sh`,
+`scripts/common.sh`, `VERSION`, `NOTICE`, `CHANGELOG.md`, `README.md` and
+`build/` with the extension and every optional module. It contains the
+original's code with its LICENSE and copyright notices, as described in
+NOTICE.
+
+<a id="install-from-zip"></a>
+## `install:from-zip`
+
+`./install.sh --from-zip FILE` installs a release zip instead of `build/`.
+When `FILE.sha256` exists, the zip must match it; otherwise the installer
+warns and continues. The zip is unpacked into a temporary folder under
+`~/.local/share/greedy-clipboard-history-dialog/`, which is removed
+afterwards, and its `build/` is installed with the usual module flags. Run
+from an unpacked zip, `./install.sh` installs the zip's own `build/` without
+`--from-zip`.
+
+Neither needs network access or a running GNOME Shell. `gsettings` and
+`dconf` need a session bus; `dbus-run-session ./install.sh …` provides one.
+Without GNOME Shell, `gnome-extensions enable` fails and the UUID is added to
+`org.gnome.shell enabled-extensions` instead; the extension starts at the
+next login. The version installed is in `build-info.json`
+(`project_version`) in the extension folder, readable without a session.

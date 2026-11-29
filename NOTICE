@@ -9,7 +9,10 @@ This project builds a GNOME Shell extension from releases of:
   https://extensions.gnome.org/extension/10613/clipboard-history/
   License: GPL-2.0-or-later
 
-This repository contains none of Clipboard History's code. Each build
+This repository contains none of Clipboard History's code. The release zip
+attached to each GitHub release after 1.7.0 is a build, and so contains
+Clipboard History's files as listed below, with its LICENSE and copyright
+notices. Each build
 downloads a release and includes its files, its LICENSE and its copyright
 notices unchanged, except for:
 

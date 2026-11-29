@@ -143,4 +143,39 @@ check "interrupted install restores the previous copy" 'grep -q "// plain" "$EXT
 check "interrupted install leaves no staging folder" '! ls "$XDG_DATA_HOME/greedy-clipboard-history-dialog" | grep -q staging'
 rm -f "$SANDBOX/bin/mv"
 
+# ---- Release zip: packed by release-asset.sh, installed without a build ------------
+cp -a "$ROOT/release-asset.sh" "$ROOT/verify.sh" "$ROOT/NOTICE" "$ROOT/CHANGELOG.md" "$ROOT/README.md" "$REPO/"
+echo "9.8.7" > "$REPO/VERSION"
+ZIP="$REPO/dist/greedy-clipboard-history-dialog-9.8.7.zip"
+make_build false zipped
+echo "built" > "$REPO/build/BUILD-INFO"
+echo '{"tested_release": false, "project_version": "9.8.7"}' > "$REPO/build/$UUID/build-info.json"
+run "$REPO/release-asset.sh"
+check "release-asset.sh refuses an untested build" '[[ $? -ne 0 && ! -e "$ZIP" ]]'
+echo '{"tested_release": true, "project_version": "9.8.6"}' > "$REPO/build/$UUID/build-info.json"
+run "$REPO/release-asset.sh"
+check "release-asset.sh refuses a build of another version" '[[ $? -ne 0 && ! -e "$ZIP" ]]'
+echo '{"tested_release": true, "project_version": "9.8.7"}' > "$REPO/build/$UUID/build-info.json"
+run "$REPO/release-asset.sh"
+check "release-asset.sh packs the zip and its checksum" '[[ $? -eq 0 && -f "$ZIP" ]] && (cd "$REPO/dist" && sha256sum -c --quiet "$(basename "$ZIP").sha256")'
+unzip -Z1 "$ZIP" > "$SANDBOX/zip-list"
+check "the zip holds the installer and every module" 'grep -qx "greedy-clipboard-history-dialog-9.8.7/install.sh" "$SANDBOX/zip-list" && grep -qx "greedy-clipboard-history-dialog-9.8.7/build/$UUID/earbuds.js" "$SANDBOX/zip-list" && grep -qx "greedy-clipboard-history-dialog-9.8.7/build/$UUID/gestures.js" "$SANDBOX/zip-list"'
+
+mv "$REPO/build" "$SANDBOX/build.packed"
+make_build true other
+run "$REPO/install.sh" --yes --from-zip "$ZIP" --with-gestures
+check "--from-zip installs the zip, not build/" '[[ $? -eq 0 ]] && grep -q "// zipped" "$EXT_DIR/extension.js" && grep -q "gestures: true" "$EXT_DIR/features.js" && [[ ! -e "$EXT_DIR/earbuds.js" ]]'
+check "--from-zip checks the checksum and leaves no unpacked folder" 'grep -q "Checksum matches" "$SANDBOX/out" && ! ls "$XDG_DATA_HOME/greedy-clipboard-history-dialog" | grep -q unpacked'
+check "--from-zip adds the extension to the enabled list without GNOME Shell" 'grep -q "$UUID" "$SANDBOX/gs-enabled-extensions"'
+cp "$ZIP" "$SANDBOX/tampered.zip"; echo "0000  tampered.zip" > "$SANDBOX/tampered.zip.sha256"
+run "$REPO/install.sh" --yes --from-zip "$SANDBOX/tampered.zip"
+check "--from-zip refuses a zip that does not match its checksum" '[[ $? -ne 0 ]] && grep -q "does not match" "$SANDBOX/out"'
+run "$REPO/install.sh" --yes --from-zip "$SANDBOX/no-such.zip"
+check "--from-zip refuses a missing file" '[[ $? -ne 0 ]]'
+
+mkdir -p "$SANDBOX/unpacked" && (cd "$SANDBOX/unpacked" && unzip -q "$ZIP")
+rm -rf "$EXT_DIR"
+run "$SANDBOX/unpacked/greedy-clipboard-history-dialog-9.8.7/install.sh" --yes
+check "an unpacked zip installs with its own install.sh" '[[ $? -eq 0 ]] && grep -q "// zipped" "$EXT_DIR/extension.js"'
+
 (( failures == 0 ))

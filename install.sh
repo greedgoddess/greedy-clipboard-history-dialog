@@ -21,6 +21,12 @@
 #                             --without-1password are older names for it.
 #   --with-large-spacing   large spacing: taller tabs and icon buttons
 #
+# --from-zip FILE installs the release zip made by ./release-asset.sh instead
+# of build/: no build, no network, and no running GNOME Shell needed (a
+# session bus is, for gsettings and dconf; dbus-run-session will do). A
+# FILE.sha256 next to it is checked. An unpacked release zip installs with
+# its own ./install.sh, without --from-zip.
+#
 # Both modes install the same build. --dev makes this a developer machine:
 # update notifications then watch Clipboard History releases, and
 # ./update-test-and-push.sh may run. --user switches back: notifications
@@ -68,6 +74,9 @@ usage() {
     say "              default; kept on later installs)"
     say "  --without-large-spacing"
     say "              leave large spacing out (the default)"
+    say "  --from-zip FILE"
+    say "              install a release zip (made by ./release-asset.sh) instead of"
+    say "              build/; checks FILE.sha256 when it is there"
     say "  --allow-untested"
     say "              install a build of a release not in tested-releases.json"
     say "              without asking (--yes alone does not allow that)"
@@ -87,8 +96,17 @@ WITH_GESTURES="$(grep -q 'gestures: true' "$INSTALL_DIR/features.js" 2>/dev/null
 WITH_CUSTOM_ADDINS="$(grep -q 'customAddins: true' "$INSTALL_DIR/features.js" 2>/dev/null && echo true || echo false)"
 WITH_QUICK_SETTINGS="$(grep -q 'quickSettings: true' "$INSTALL_DIR/features.js" 2>/dev/null && echo true || echo false)"
 WITH_EARBUDS="$(grep -q 'earbuds: true' "$INSTALL_DIR/features.js" 2>/dev/null && echo true || echo false)"
+FROM_ZIP=""
+args=()
+while (( $# > 0 )); do
+    if [[ "$1" == --from-zip ]]; then
+        FROM_ZIP="${2:?--from-zip needs a file}"; shift 2
+    else
+        args+=("$1"); shift
+    fi
+done
 other_args=()
-for arg in "$@"; do
+for arg in "${args[@]+"${args[@]}"}"; do
     case "$arg" in
         --dev) MODE=dev ;;
         --user) MODE=user ;;
@@ -121,7 +139,34 @@ require_command gsettings "Install it with: sudo dnf install glib2"
 require_command dconf "Install it with: sudo dnf install dconf"
 require_command python3 "Install it with: sudo dnf install python3"
 
-if [[ ! -f "$BUILT_DIR/metadata.json" ]]; then
+# [install:from-zip] A release zip is unpacked into the working folder and
+# its build installed as if it were build/. See CONTRIBUTING.md#install-from-zip
+UNPACK_DIR=""
+if [[ -n "$FROM_ZIP" ]]; then
+    [[ -f "$FROM_ZIP" ]] || fail "No such file: $FROM_ZIP"
+    if [[ -f "$FROM_ZIP.sha256" ]]; then
+        expected="$(cut -d' ' -f1 "$FROM_ZIP.sha256")"
+        actual="$(sha256sum "$FROM_ZIP" | cut -d' ' -f1)"
+        [[ "$expected" == "$actual" ]] || fail "$FROM_ZIP does not match $FROM_ZIP.sha256."
+        say "Checksum matches $FROM_ZIP.sha256."
+    else
+        warn "No $FROM_ZIP.sha256 next to the zip; its checksum was not checked."
+    fi
+    mkdir -p "$WORK_DIR"
+    UNPACK_DIR="$(mktemp -d "$WORK_DIR/unpacked.XXXXXX")"
+    trap 'rm -rf -- "$UNPACK_DIR"' EXIT
+    python3 - "$FROM_ZIP" "$UNPACK_DIR" <<'UNZIP'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    for name in archive.namelist():
+        if name.startswith('/') or '..' in name.split('/'):
+            sys.exit(f'ERROR: unsafe path in the zip: {name}')
+    archive.extractall(sys.argv[2])
+UNZIP
+    BUILT_DIR="$(find "$UNPACK_DIR" -mindepth 3 -maxdepth 3 -type d -path "*/build/$UUID" -print -quit)"
+    [[ -n "$BUILT_DIR" && -f "$BUILT_DIR/metadata.json" ]] \
+        || fail "$FROM_ZIP is not a release zip of this project (no build/$UUID in it)."
+elif [[ ! -f "$BUILT_DIR/metadata.json" ]]; then
     shell_major="$(gnome-shell --version 2>/dev/null | grep -oE '[0-9]+' | head -n1 || true)"
     if python3 "$ROOT/scripts/upstream.py" tested --shell "$shell_major" >/dev/null 2>&1; then
         say "Nothing built yet; building the newest tested release…"
@@ -136,7 +181,7 @@ fi
 # [install:stale-build] The installer installs what is in build/ and does not
 # rebuild it. If source files are newer than the build, say so, because the
 # changes in them would not be installed. See CONTRIBUTING.md#install-stale-build
-if [[ -f "$BUILT_DIR/metadata.json" && -d "$ROOT/feature" ]] \
+if [[ -z "$FROM_ZIP" && -f "$BUILT_DIR/metadata.json" && -d "$ROOT/feature" ]] \
     && [[ -n "$(find "$ROOT/feature" "$ROOT/scripts/patch_release.py" -newer "$BUILT_DIR/metadata.json" -type f -print -quit 2>/dev/null)" ]]; then
     warn "Source files are newer than the build in build/: this installs the OLDER build."
     warn "To install the current files, run ./build.sh first, then ./install.sh again."
@@ -174,7 +219,7 @@ INSTALLED_NEW_COPY=0
 # moved aside but the new one is not in place, put the old copy back.
 on_exit() {
     local status=$?
-    rm -rf -- "$STAGE_DIR"
+    rm -rf -- "$STAGE_DIR" "$UNPACK_DIR"
     if (( status != 0 && MOVED_OLD_COPY == 1 && INSTALLED_NEW_COPY == 0 )); then
         warn "Installation failed; restoring the previous copy."
         rm -rf -- "$INSTALL_DIR"
