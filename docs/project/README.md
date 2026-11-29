@@ -48,6 +48,8 @@ As of 2026-11-29.
   from a real build or installed on a GNOME machine.
 - Waiting for the owner:
   - D6, the update notice for installs from a release zip (managed mode).
+  - D7, an install flag for all tested modules.
+  - D8, a check that the release tag matches `VERSION`.
   - Approval of `CLAUDE.md` (untracked, written 2026-11-29).
   - Switching code tags to `[doc:<id>]` with one `docs/CODE.md`, as the
     global rules require; not started.
@@ -96,6 +98,15 @@ Decisions before 2026-11-29 are summarised in `.claude/handover.md`
 - **D6 (open):** the update notice for installs from a release zip: (a) none,
   recommended, or (b) a notice that the system configuration updates the
   extension.
+- **D7 (open):** an install flag such as `--with-all-tested` that includes
+  every module the manual checks cover, so that configuration management no
+  longer reads the flags out of `install.sh`. Requested by the kohaku
+  developer thread on 2026-11-29. It relayed the owner's general approval:
+  "if anyone has accessible development to better support the ansible
+  install, I approve". That reached this thread through a linked thread, not
+  the broker, so it waits for the owner's confirmation here.
+- **D8 (open):** `release-asset.sh` refuses when `HEAD` has no tag
+  `v<VERSION>`, so the tag, `VERSION` and `project_version` always agree.
 
 ## History
 
@@ -107,4 +118,5 @@ Decisions before 2026-11-29 are summarised in `.claude/handover.md`
   Release contents: `CHANGELOG.md`.
 - 2026-11-29: install guidance sent to the kohaku developer thread; project
   record created; release zip and `--from-zip` on branch
-  `feature/release-zip`.
+  `feature/release-zip` (`e5d1ff6`). Kohaku told: the first install from the
+  zip must pass `--user` to leave developer mode.
