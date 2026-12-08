@@ -27,8 +27,12 @@ Relevant here in particular:
   extensions.gnome.org or GitHub;
 - `install.sh` and the other scripts change files in your home folder and
   GNOME settings;
-- the extension contacts GitHub and extensions.gnome.org when update
-  notifications are on (see docs/update-notifications.md);
+- the extension contacts GitHub (and, on a developer machine,
+  extensions.gnome.org) when its update check is on (see
+  docs/update-notifications.md);
+- the preferences' Update button runs `update.sh` from the folder the
+  extension was installed from, which can download and install a release zip
+  from GitHub after checking its SHA-256;
 - the optional password manager integration starts the password manager's
   own program and checks whether it runs with `pgrep` (see
   docs/password-managers.md).

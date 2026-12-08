@@ -186,7 +186,7 @@
          See docs/update-notifications.md#update-notify-settings -->
     <key name="update-notifications" type="b">
       <default>false</default>
-      <summary>Show a notification when an update is available</summary>
+      <summary>Check for updates (developer mode: and notify)</summary>
     </key>
     <key name="developer-mode" type="b">
       <default>false</default>
@@ -203,4 +203,8 @@
     <key name="update-notified" type="s">
       <default>''</default>
       <summary>The update that was last notified, so it is notified only once</summary>
+    </key>
+    <key name="update-available" type="s">
+      <default>''</default>
+      <summary>Newer release found by the last check, shown in the preferences; empty when none</summary>
     </key>

@@ -29,9 +29,10 @@
 #
 # Both modes install the same build. --dev makes this a developer machine:
 # update notifications then watch Clipboard History releases, and
-# ./update-test-and-push.sh may run. --user switches back: notifications
-# watch this project's repository. Without either flag, the machine keeps its
-# current mode (user on a first install).
+# ./update-test-and-push.sh may run. --user switches back: the preferences
+# show new releases of this project, without a notification, and install them
+# with their Update button. Without either flag, the machine keeps its current
+# mode (user on a first install).
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/common.sh
@@ -42,7 +43,8 @@ usage() {
     say "Installs the build in build/ for the current user, building it first if needed."
     say "  --dev       developer machine: notifications watch Clipboard History"
     say "              releases; ./update-test-and-push.sh may run"
-    say "  --user      user machine: notifications watch this project's repository"
+    say "  --user      user machine: the preferences show new releases of this"
+    say "              project and install them with their Update button"
     say "  --with-password-managers"
     say "              include the password manager integration (third-party apps;"
     say "              left out by default; kept on later installs)"
@@ -367,7 +369,29 @@ fi
 # GVariant text accepts a JSON string literal for a string value.
 gvariant_string() { python3 -c 'import json, sys; print(json.dumps(sys.argv[1]))' "$1"; }
 dconf write "${SETTINGS_PATH}developer-mode" "$([[ "$MODE" == dev ]] && echo true || echo false)"
-dconf write "${SETTINGS_PATH}checkout-path" "$(gvariant_string "$ROOT")"
+
+# [install:installer-copy] An install from a release zip (--from-zip, or a
+# run from an unpacked zip, which has no .git) keeps a copy of the installer
+# scripts in the working folder, so that update.sh, which the preferences'
+# Update button runs, is there after the zip is gone. A git checkout is its
+# own installer. See CONTRIBUTING.md#install-installer-copy
+UPDATE_FROM="$ROOT"
+if [[ -n "$FROM_ZIP" || ! -e "$ROOT/.git" ]]; then
+    source_dir="$ROOT"
+    [[ -n "$FROM_ZIP" ]] && source_dir="$(dirname -- "$(dirname -- "$BUILT_DIR")")"
+    copy_dir="$(mktemp -d "$WORK_DIR/installer.new.XXXXXX")"
+    mkdir -p "$copy_dir/scripts"
+    for file in install.sh update.sh uninstall.sh uninstall-previous-version.sh verify.sh \
+                scripts/common.sh VERSION NOTICE CHANGELOG.md README.md; do
+        [[ -f "$source_dir/$file" ]] && cp -- "$source_dir/$file" "$copy_dir/$file"
+    done
+    chmod 755 "$copy_dir"/*.sh
+    chmod 755 "$copy_dir"
+    rm -rf -- "$INSTALLER_DIR"
+    mv -- "$copy_dir" "$INSTALLER_DIR"
+    UPDATE_FROM="$INSTALLER_DIR"
+fi
+dconf write "${SETTINGS_PATH}checkout-path" "$(gvariant_string "$UPDATE_FROM")"
 rm -f -- "$MODE_FILE"
 if [[ -z "$(dconf read "${SETTINGS_PATH}update-notifications")" ]]; then
     dconf write "${SETTINGS_PATH}update-notifications" true
@@ -406,7 +430,7 @@ say "Clipboard history and settings were not changed."
 if [[ "$MODE" == dev ]]; then
     say "Mode: dev. Update notifications watch Clipboard History releases; ./update-test-and-push.sh is available."
 else
-    say "Mode: user. Update notifications watch this project's repository."
+    say "Mode: user. Updates: Preferences → Cursor-Follow shows new releases; its Update button installs them."
 fi
 say "Password manager integration: $([[ "$WITH_PASSWORD_MANAGERS" == true ]] && echo "installed (switch password managers on in Preferences → Password managers)" || echo "not installed (add it with --with-password-managers)")"
 say "Custom add-ins: $([[ "$WITH_CUSTOM_ADDINS" == true ]] && echo "installed (define them in Preferences → Custom add-ins)" || echo "not installed (add them with --with-custom-addins)")"
@@ -414,7 +438,7 @@ say "Quick settings: $([[ "$WITH_QUICK_SETTINGS" == true ]] && echo "installed (
 say "Earbuds: $([[ "$WITH_EARBUDS" == true ]] && echo "installed (switch the column on in Preferences → Quick settings)" || echo "not installed (add them with --with-earbuds)")"
 say "Gestures: $([[ "$WITH_GESTURES" == true ]] && echo "installed (switch them on in Preferences → Keyboard Shortcut and Gestures)" || echo "not installed (add them with --with-gestures)")"
 say "Large spacing: $([[ "$WITH_LARGE_SPACING" == true ]] && echo "installed (switch it on in Preferences → Cursor-Follow)" || echo "not installed (add it with --with-large-spacing)")"
-say "Notifications: $([[ "$(dconf read "${SETTINGS_PATH}update-notifications")" == true ]] && echo on || echo off) (Preferences → Cursor-Follow)"
+say "$([[ "$MODE" == dev ]] && echo "Notifications" || echo "Check for updates"): $([[ "$(dconf read "${SETTINGS_PATH}update-notifications")" == true ]] && echo on || echo off) (Preferences → Cursor-Follow)"
 say
 say "Log out and back in now. GNOME Shell keeps running the code it loaded"
 say "at login until then. Afterwards, check the result with ./verify.sh"

@@ -11,6 +11,7 @@ export XDG_CONFIG_HOME="$SANDBOX/home/.config" XDG_CACHE_HOME="$SANDBOX/home/.ca
 mkdir -p "$HOME" "$SANDBOX/bin" "$SANDBOX/repo"
 cp -a "$ROOT/install.sh" "$ROOT/uninstall.sh" "$ROOT/uninstall-previous-version.sh" "$ROOT/scripts" "$SANDBOX/repo/"
 REPO="$SANDBOX/repo"
+mkdir -p "$REPO/.git"   # A checkout, as far as install.sh and update.sh can tell
 
 UUID="greedy-clipboard-history-dialog@greedgoddess"
 LEGACY_UUID="clipboard-history@manouchehr"

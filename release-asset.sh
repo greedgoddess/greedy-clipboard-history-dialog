@@ -47,7 +47,7 @@ rm -f -- "$ZIP" "$ZIP.sha256"
 python3 - "$ROOT" "$NAME" "$ZIP" "$UUID" <<'PY'
 import os, pathlib, sys, zipfile
 root, name, target, uuid = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
-files = ['install.sh', 'uninstall.sh', 'uninstall-previous-version.sh', 'verify.sh',
+files = ['install.sh', 'update.sh', 'uninstall.sh', 'uninstall-previous-version.sh', 'verify.sh',
          'scripts/common.sh', 'VERSION', 'NOTICE', 'CHANGELOG.md', 'README.md', 'build/BUILD-INFO']
 build = root / 'build' / uuid
 files += sorted(str(p.relative_to(root)) for p in build.rglob('*') if p.is_file())

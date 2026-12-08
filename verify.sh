@@ -43,9 +43,11 @@ say "== Mode and update notifications =="
 if [[ "$(current_mode)" == dev ]]; then
     say "Mode: dev (notifications watch Clipboard History releases)"
 else
-    say "Mode: user (notifications watch this project's repository)"
+    say "Mode: user (new releases are shown in Preferences → Cursor-Follow, with an Update button)"
 fi
-say "Notifications: $([[ "$(dconf read "${SETTINGS_PATH}update-notifications" 2>/dev/null)" == true ]] && echo on || echo off)"
+say "$([[ "$(current_mode)" == dev ]] && echo Notifications || echo "Check for updates"): $([[ "$(dconf read "${SETTINGS_PATH}update-notifications" 2>/dev/null)" == true ]] && echo on || echo off)"
+available="$(dconf read "${SETTINGS_PATH}update-available" 2>/dev/null | tr -d "'" || true)"
+[[ -n "$available" ]] && say "Newer release found at the last check: $available"
 last_check="$(dconf read "${SETTINGS_PATH}update-last-check" 2>/dev/null | grep -oE '[0-9]+$' || true)"
 say "Last check: $([[ -n "$last_check" && "$last_check" != 0 ]] && date -d "@$last_check" '+%Y-%m-%d %H:%M' || echo never)"
 

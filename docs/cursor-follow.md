@@ -200,7 +200,9 @@ to a page of its own if there is none), with these switches:
 [**Preview on hover**](hover-preview.md#hover-preview-setting);
 [**Large spacing**](large-spacing.md#large-spacing-preference), when
 installed; and
-[**Update notifications**](update-notifications.md#update-notify-preference).
+[**Check for updates**](update-notifications.md#update-notify-preference)
+(**Update notifications** on a developer machine) with the
+[Update button](update-notifications.md#update-notify-update-button).
 With the password manager integration installed, a separate
 [**Password managers**](password-managers.md#password-manager-preference)
 group follows. If a release has no usable

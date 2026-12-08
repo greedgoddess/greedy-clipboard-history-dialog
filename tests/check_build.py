@@ -78,7 +78,7 @@ compiled = subprocess.run(['glib-compile-schemas', '--strict', '--dry-run', str(
 check('schema compiles', compiled.returncode == 0, compiled.stderr.strip())
 for key in ('private-history', 'private-history-previous-mode', 'clear-at-login', 'gesture-touchscreen-tap', 'gesture-touchpad-hold', 'gesture-blocklist', 'custom-addins', 'addin-diagnostics', 'glass-look', 'glass-transparency', 'quick-settings', 'quick-settings-collapsed', 'quick-settings-earbuds', 'quick-settings-media', 'quick-settings-output', 'quick-settings-outputs-hidden', 'quick-settings-outputs-seen', 'identify-windows-request',
             'identified-windows', 'password-managers', 'shortcut-password-manager', 'hover-preview', 'large-spacing', 'update-notifications', 'developer-mode', 'checkout-path', 'update-last-check',
-            'update-notified'):
+            'update-notified', 'update-available'):
     check(f'{key} key', f'<key name="{key}"' in xml)
 info_file = EXT / 'build-info.json'
 info = json.loads(info_file.read_text(encoding='utf-8')) if info_file.is_file() else {}

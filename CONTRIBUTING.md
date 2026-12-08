@@ -156,8 +156,8 @@ release whose `project_version` is the checkout's `VERSION`, and refuses when
 source files are newer than the build. The zip has one top folder,
 `greedy-clipboard-history-dialog-<version>/`, holding `install.sh`,
 `uninstall.sh`, `uninstall-previous-version.sh`, `verify.sh`,
-`scripts/common.sh`, `VERSION`, `NOTICE`, `CHANGELOG.md`, `README.md` and
-`build/` with the extension and every optional module. It contains the
+`scripts/common.sh`, `update.sh`, `VERSION`, `NOTICE`, `CHANGELOG.md`,
+`README.md` and `build/` with the extension and every optional module. It contains the
 original's code with its LICENSE and copyright notices, as described in
 NOTICE.
 
@@ -178,3 +178,19 @@ Without GNOME Shell, `gnome-extensions enable` fails and the UUID is added to
 `org.gnome.shell enabled-extensions` instead; the extension starts at the
 next login. The version installed is in `build-info.json`
 (`project_version`) in the extension folder, readable without a session.
+
+<a id="install-installer-copy"></a>
+## `install:installer-copy`
+
+An install from a release zip (`--from-zip`, or a run of an unpacked zip's
+`install.sh`, recognised by the missing `.git`) copies the installer scripts
+(`install.sh`, `update.sh`, `uninstall.sh`, `uninstall-previous-version.sh`,
+`verify.sh`, `scripts/common.sh`) and `VERSION`, `NOTICE`, `CHANGELOG.md` and
+`README.md` from the zip to
+`~/.local/share/greedy-clipboard-history-dialog/installer/`, replacing an
+earlier copy, and sets `checkout-path` to that folder. The preferences'
+Update button runs `update.sh` from there, which installs newer releases
+([update:from-release](docs/update-notifications.md#update-from-release)).
+An install from a git checkout sets `checkout-path` to the checkout and
+keeps no copy. `./uninstall.sh --purge` removes the copy with the rest of
+that folder.

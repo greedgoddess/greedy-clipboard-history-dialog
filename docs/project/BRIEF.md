@@ -2,12 +2,10 @@ Derived from `docs/project/README.md`; that record wins where they disagree.
 
 # Brief
 
-**Decision:** update notice for installs from a release zip (D6): none (recommended), or one saying the system configuration updates the extension.
-
 **Decision:** `--with-all-tested` install flag for every tested module (D7), recommended.
 
 **Decision:** `release-asset.sh` checks that the release tag matches `VERSION` (D8), recommended.
 
-1. Released: 1.7.0 on `b9e9a0c`. Only GNOME Shell 51.1 is tested.
-2. In progress: branch `feature/release-zip` adds a release zip and `install.sh --from-zip`. Sandbox tests pass; not yet built from a real build or installed on GNOME.
-3. Also waiting for you: approval of `CLAUDE.md`, the switch to `[doc:<id>]` tags, the merge, and a release with the zip.
+1. Next for you: on Fedora, run `tests/run-tests.sh` and `./build.sh && python3 tests/check_build.py` on `feature/release-zip`, then push it (D9).
+2. The branch adds the release zip, `install.sh --from-zip`, and updates without notification: a check ten minutes after login, shown in the preferences with an Update button (D6). Nothing of it has run on GNOME yet.
+3. Also waiting for you: approval of `CLAUDE.md`, the switch to `[doc:<id>]` tags, a proposal to run hosted CI only on pull requests and merges, the merge, and a release with the zip.

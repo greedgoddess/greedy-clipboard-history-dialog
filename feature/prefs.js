@@ -140,13 +140,15 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
         // See docs/update-notifications.md#update-notify-preference
         const developer = settings.get_boolean('developer-mode');
         const notificationsRow = new Adw.SwitchRow({
-            title: 'Update notifications',
+            title: developer ? 'Update notifications' : 'Check for updates',
             subtitle: developer
                 ? 'Developer machine: notifies once a day at most when Clipboard History publishes a release that is not tested yet.'
-                : 'Notifies once a day at most when this build has an update on GitHub.',
+                : 'Ten minutes after login, looks for a newer release on GitHub. The result is shown below; there is no notification.',
         });
         settings.bind('update-notifications', notificationsRow, 'active', Gio.SettingsBindFlags.DEFAULT);
         group.add(notificationsRow);
+        if (!developer)
+            group.add(this._updateRow(settings));
 
         let page = window.visible_page;
         if (!page) {
@@ -1064,6 +1066,89 @@ export default class GreedyClipboardHistoryPreferences extends UpstreamPreferenc
             new Gtk.UriLauncher({uri}).launch(row.get_root(), null, null);
         });
         return row;
+    }
+
+    /** [update-notify:update-button]
+     * Not on developer machines: the installed version, the result of the
+     * last check, and an Update button that runs update.sh from the folder
+     * the extension was installed from (checkout-path). Its output is kept in
+     * ~/.local/share/greedy-clipboard-history-dialog/update.log.
+     * See docs/update-notifications.md#update-notify-update-button */
+    _updateRow(settings) {
+        const row = new Adw.ActionRow({title: `Installed version ${this._readBuildInfo().project_version ?? '?'}`});
+        const button = new Gtk.Button({label: 'Update', valign: Gtk.Align.CENTER});
+        row.add_suffix(button);
+        let result = '';
+        const describe = () => {
+            const available = settings.get_string('update-available');
+            const lastCheck = settings.get_int64('update-last-check');
+            if (result)
+                row.subtitle = result;
+            else if (available)
+                row.subtitle = `Version ${available} is available.`;
+            else if (lastCheck > 0)
+                row.subtitle = `Up to date at the last check, ${
+                    GLib.DateTime.new_from_unix_local(lastCheck).format('%Y-%m-%d %H:%M')}.`;
+            else
+                row.subtitle = 'Not checked yet.';
+        };
+        settings.connect('changed::update-available', describe);
+        settings.connect('changed::update-last-check', describe);
+        describe();
+
+        button.connect('clicked', () => {
+            const folder = settings.get_string('checkout-path');
+            const script = folder ? GLib.build_filenamev([folder, 'update.sh']) : '';
+            if (!script || !GLib.file_test(script, GLib.FileTest.IS_EXECUTABLE)) {
+                result = `update.sh was not found in ${folder || 'the folder the extension was installed from'}. Install the extension again.`;
+                describe();
+                return;
+            }
+            let process;
+            try {
+                process = Gio.Subprocess.new([script, '--yes'],
+                    Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE);
+            } catch (error) {
+                result = `Update failed: ${error.message}`;
+                describe();
+                return;
+            }
+            button.sensitive = false;
+            result = 'Updating…';
+            describe();
+            process.communicate_utf8_async(null, null, (proc, res) => {
+                let output = '';
+                try {
+                    [, output] = proc.communicate_utf8_finish(res);
+                } catch (error) {
+                    output = error.message;
+                }
+                const lines = (output ?? '').trim().split('\n');
+                const upToDate = lines.find(line => line.startsWith('Up to date'));
+                if (!proc.get_successful())
+                    result = `Update failed: ${lines.at(-1) || 'no output'} (details in update.log)`;
+                else if (upToDate)
+                    result = upToDate;
+                else
+                    result = 'Updated. Log out and back in to use the new version.';
+                if (proc.get_successful())
+                    settings.set_string('update-available', '');
+                this._saveUpdateLog(output);
+                button.sensitive = true;
+                describe();
+            });
+        });
+        return row;
+    }
+
+    _saveUpdateLog(output) {
+        try {
+            const folder = GLib.build_filenamev([GLib.get_user_data_dir(), 'greedy-clipboard-history-dialog']);
+            GLib.mkdir_with_parents(folder, 0o700);
+            GLib.file_set_contents(GLib.build_filenamev([folder, 'update.log']), output ?? '');
+        } catch (error) {
+            console.log(`greedy-clipboard-history-dialog: could not save update.log: ${error.message}`);
+        }
     }
 
     _readBuildInfo() {

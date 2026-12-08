@@ -21,6 +21,10 @@ conversation of that day; facts not checked against the repository are marked
 - **Documents:** `CONTRIBUTING.md` (build, test, release, script tags),
   `SECURITY.md`, `NOTICE`, `CHANGELOG.md`, `tested-releases.json` (tested
   releases of the original and their manual checks).
+- **Local tools (git-ignored):** `.tools/` holds Node.js 22.11.0 and
+  ShellCheck 0.10.0, downloaded 2026-12-08 so the JS tests and ShellCheck run
+  in this environment. Put them on `PATH` from there; `zip`,
+  `glib-compile-schemas` and GNOME Shell are not available here.
 - **Outside the folder:** `.claude/handover.md` (local, not in Git; the
   repository wins where they disagree); the agent's memory under
   `~/.claude/projects/` for this folder. On machines it is installed on:
@@ -41,13 +45,24 @@ As of 2026-11-29.
 - Released: 1.7.0, tag `v1.7.0` on commit `b9e9a0c` (= `origin/main`,
   checked 2026-11-29). Ten of ten manual checks recorded as passed on
   2026-11-28 on GNOME Shell 51.1; GNOME Shell 46 to 50 untested.
-- In progress, branch `feature/release-zip`: `release-asset.sh` packs a
-  tested build into a release zip with a SHA-256 file; `install.sh --from-zip
-  FILE` installs it without network or a running GNOME Shell (decisions D2 to
-  D5). The installer tests pass in the sandbox; the zip has not been built
-  from a real build or installed on a GNOME machine.
+- In progress, branch `feature/release-zip` (local only, not pushed; D9):
+  - `release-asset.sh` packs a tested build into a release zip with a
+    SHA-256 file; `install.sh --from-zip FILE` installs it without network or
+    a running GNOME Shell and keeps an installer copy (D2 to D5).
+  - User-mode updates without notification: check ten minutes after login,
+    result and Update button in the preferences, `update.sh` installs the
+    latest release zip after an install from a zip (D6).
+  - Verified on 2026-12-08 in this environment: syntax checks, ShellCheck,
+    patcher, installer, migration and JavaScript tests, doc-tag check. Not run
+    here: the build-swap test and the CI build step (they need `zip` and
+    `glib-compile-schemas`; the build-swap test fails the same way on
+    untouched `main`), the smoke test, and the preferences page, which has
+    no unit test. Nothing of this branch has run on GNOME.
+- Next steps: the owner runs `tests/run-tests.sh` and the CI build step on the
+  Fedora machine and pushes the branch (D9); then the manual check of the
+  Update button and a zip install on GNOME 51; merge; release with the zip;
+  tell the kohaku developer thread the version.
 - Waiting for the owner:
-  - D6, the update notice for installs from a release zip (managed mode).
   - D7, an install flag for all tested modules.
   - D8, a check that the release tag matches `VERSION`.
   - Approval of `CLAUDE.md` (untracked, written 2026-11-29).
@@ -66,9 +81,9 @@ As of 2026-11-29.
 - Goal: a tested, optional set of features for Clipboard History on GNOME
   Shell, installable by hand and by configuration management.
 - Next milestone: a release with an offline-installable zip. Exit criteria:
-  D6 decided and implemented; full test suite and CI commands pass; the zip of
-  the release is installed with `--from-zip` on a GNOME 51 machine and the
-  manual checks pass; the zip and `.sha256` are attached to the release.
+  full test suite and CI commands pass; the zip of
+  the release is installed with `--from-zip` on a GNOME 51 machine, the
+  Update button updates it from a newer release, and the manual checks pass; the zip and `.sha256` are attached to the release.
 - Out of scope: changes to the original's code; a KDE Plasma rebuild, on hold
   by the owner's decision until KDE Plasma ships native, customisable touch
   gestures (from the handover; unverified here).
@@ -95,9 +110,17 @@ Decisions before 2026-11-29 are summarised in `.claude/handover.md`
   agreed".
 - **D5 (2026-11-29, owner):** `install.sh --from-zip FILE` installs a release
   zip without a running GNOME Shell. Owner's answer: "yes".
-- **D6 (open):** the update notice for installs from a release zip: (a) none,
-  recommended, or (b) a notice that the system configuration updates the
-  extension.
+- **D6 (2026-12-08, owner):** user-mode installs, from a checkout or a zip,
+  show no update notification. They check GitHub ten minutes after login and
+  show the result in the preferences, with an Update button that runs
+  `update.sh`. Developer installs keep their notifications. In the owner's
+  words: "no update notice. add automatic, 10 minutes after start-up update
+  checks and manual updates (button) to the settings ui. should trigger
+  update.sh, so the user does not have to search for it". Asked whether a
+  found release installs by itself: "Only show it in settings". Asked whether
+  this applies to checkout installs too: "all installs, except for the dev
+  install". Replaces the user-mode notification for new tested releases or
+  `feature/` commits on `main`.
 - **D7 (open):** an install flag such as `--with-all-tested` that includes
   every module the manual checks cover, so that configuration management no
   longer reads the flags out of `install.sh`. Requested by the kohaku
@@ -105,6 +128,9 @@ Decisions before 2026-11-29 are summarised in `.claude/handover.md`
   "if anyone has accessible development to better support the ansible
   install, I approve". That reached this thread through a linked thread, not
   the broker, so it waits for the owner's confirmation here.
+- **D9 (2026-12-08, owner):** the full local CI runs on the owner's Fedora
+  machine, which then pushes `feature/release-zip`; this environment cannot
+  run the build step. Owner's answer to the proposal: "approved".
 - **D8 (open):** `release-asset.sh` refuses when `HEAD` has no tag
   `v<VERSION>`, so the tag, `VERSION` and `project_version` always agree.
 
@@ -120,3 +146,5 @@ Decisions before 2026-11-29 are summarised in `.claude/handover.md`
   record created; release zip and `--from-zip` on branch
   `feature/release-zip` (`e5d1ff6`). Kohaku told: the first install from the
   zip must pass `--user` to leave developer mode.
+- 2026-12-08: D6 and D9 decided. User-mode updates and the installer copy
+  added on `feature/release-zip`.

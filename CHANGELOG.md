@@ -11,7 +11,15 @@ on is listed in the README under "Tested releases".
 - Installer: `./install.sh --from-zip FILE` installs a release zip, checking
   `FILE.sha256` when it is there. An unpacked zip installs with its own
   `./install.sh`. Neither needs a running GNOME Shell; the extension starts
-  at the next login.
+  at the next login. An install from a zip keeps a copy of the installer
+  scripts in `~/.local/share/greedy-clipboard-history-dialog/installer/`.
+- Updates (except on developer machines): no notification any more. Ten
+  minutes after login, the extension checks GitHub for a newer release and
+  shows the result in Preferences → Cursor-Follow, with an **Update** button
+  that runs `update.sh`. The switch is now called **Check for updates**.
+  Unreleased commits on `main` are no longer reported.
+- `update.sh`: after an install from a release zip, installs the latest
+  release zip from GitHub when it is newer, after checking its SHA-256.
 
 ## 1.7.0 — 2026-11-28
 
