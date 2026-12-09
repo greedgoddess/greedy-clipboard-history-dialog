@@ -45,9 +45,10 @@ As of 2026-11-29.
 - Released: 1.7.0, tag `v1.7.0` on commit `b9e9a0c` (= `origin/main`,
   checked 2026-11-29). Ten of ten manual checks recorded as passed on
   2026-11-28 on GNOME Shell 51.1; GNOME Shell 46 to 50 untested.
-- In progress, branch `feature/release-zip`. Commit `16db017` fetched to the
-  owner's Fedora machine over SSH on 2026-12-09 for the local CI run (D9);
-  later commits are local only:
+- In progress, branch `feature/release-zip`, pushed to GitHub at `fb6cca2`
+  on 2026-12-09 by the owner after the full local CI passed on Fedora
+  (owner's report: `./build.sh`, `tests/run-tests.sh` with the smoke test,
+  `tests/check_build.py`). Record-only commits after it are local:
   - `release-asset.sh` packs a tested build into a release zip with a
     SHA-256 file; `install.sh --from-zip FILE` installs it without network or
     a running GNOME Shell and keeps an installer copy (D2 to D5).
@@ -67,11 +68,13 @@ As of 2026-11-29.
   tests (64 passed), ShellCheck, bash syntax, doc-tag check, and the
   `tested_modules` code of `build.sh` run alone against
   `tested-releases.json`. Not run: `build.sh` itself, the build check.
-- Next steps: the owner runs `tests/run-tests.sh` and
-  `./build.sh && python3 tests/check_build.py` on Fedora for the newest
-  commit of the branch and pushes it (D9); then the manual check of the
-  Update button and a zip install on GNOME 51; merge; release with the zip;
-  tell the kohaku developer thread the version and `--with-all-tested`.
+- Next steps: the owner checks the Update button on GNOME 51 with a
+  user-mode install from the checkout; opens and merges a pull request of
+  `feature/release-zip`; releases 1.8.0. The zip install is checked during
+  the release, between packing the zip and `gh release create`: D8 lets
+  `release-asset.sh` pack only a commit tagged `v<VERSION>`, so no zip of
+  this branch can be made before. Then tell the kohaku developer thread the
+  version and `--with-all-tested`.
 - Deferred: the switch to `[doc:<id>]` tags with `docs/CODE.md` (D11),
   approved 2026-12-09, not started; about 230 tags in the code and their
   entries in `docs/*.md` and `CONTRIBUTING.md`. Held because the usage pace
@@ -168,6 +171,6 @@ Decisions before 2026-11-29 are summarised in `.claude/handover.md`
   zip must pass `--user` to leave developer mode.
 - 2026-12-08: D6 and D9 decided. User-mode updates and the installer copy
   added on `feature/release-zip` (`16db017`).
-- 2026-12-09: `16db017` fetched to Fedora over SSH for the local CI run. D7,
-  D8, D10, D11 and D12 decided; D7, D8, D10 and D12 implemented on
-  `feature/release-zip`.
+- 2026-12-09: D7, D8, D10, D11 and D12 decided; D7, D8, D10 and D12
+  implemented on `feature/release-zip` (`fb6cca2`). The branch reached
+  Fedora over SSH; the owner ran the full CI there and pushed `fb6cca2`.
