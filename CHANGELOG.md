@@ -20,6 +20,12 @@ on is listed in the README under "Tested releases".
   Unreleased commits on `main` are no longer reported.
 - `update.sh`: after an install from a release zip, installs the latest
   release zip from GitHub when it is newer, after checking its SHA-256.
+- Installer: `./install.sh --with-all-tested` includes every optional module
+  whose manual check passed for the release being installed; a module's own
+  `--without-…` flag still leaves it out. Builds record these modules in
+  `build-info.json` (`tested_modules`).
+- `release-asset.sh` refuses unless the release commit carries the tag
+  `v<VERSION>`.
 
 ## 1.7.0 — 2026-11-28
 

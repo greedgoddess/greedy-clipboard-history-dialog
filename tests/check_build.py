@@ -83,7 +83,7 @@ for key in ('private-history', 'private-history-previous-mode', 'clear-at-login'
 info_file = EXT / 'build-info.json'
 info = json.loads(info_file.read_text(encoding='utf-8')) if info_file.is_file() else {}
 provenance = ('project_version', 'feature_commit', 'upstream_url', 'upstream_version', 'source_url',
-              'content_sha256', 'tested_release', 'built_at', 'built_on_gnome_shell')
+              'content_sha256', 'tested_release', 'tested_modules', 'built_at', 'built_on_gnome_shell')
 check('build-info.json records the provenance',
       info.get('upstream_version') == original_meta.get('version') and all(k in info for k in provenance))
 original_keys = set(re.findall(rb'<key name="([^"]+)"', b''.join(

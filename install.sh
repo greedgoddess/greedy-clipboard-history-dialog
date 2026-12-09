@@ -20,6 +20,8 @@
 #                             apps; 1Password for now). --with-1password and
 #                             --without-1password are older names for it.
 #   --with-large-spacing   large spacing: taller tabs and icon buttons
+#   --with-all-tested         every module above whose manual check passed
+#                             for this release (see tested-releases.json)
 #
 # --from-zip FILE installs the release zip made by ./release-asset.sh instead
 # of build/: no build, no network, and no running GNOME Shell needed (a
@@ -76,6 +78,9 @@ usage() {
     say "              default; kept on later installs)"
     say "  --without-large-spacing"
     say "              leave large spacing out (the default)"
+    say "  --with-all-tested"
+    say "              include every optional module whose manual check passed for"
+    say "              this release; a --without-… flag still leaves one out"
     say "  --from-zip FILE"
     say "              install a release zip (made by ./release-asset.sh) instead of"
     say "              build/; checks FILE.sha256 when it is there"
@@ -98,6 +103,20 @@ WITH_GESTURES="$(grep -q 'gestures: true' "$INSTALL_DIR/features.js" 2>/dev/null
 WITH_CUSTOM_ADDINS="$(grep -q 'customAddins: true' "$INSTALL_DIR/features.js" 2>/dev/null && echo true || echo false)"
 WITH_QUICK_SETTINGS="$(grep -q 'quickSettings: true' "$INSTALL_DIR/features.js" 2>/dev/null && echo true || echo false)"
 WITH_EARBUDS="$(grep -q 'earbuds: true' "$INSTALL_DIR/features.js" 2>/dev/null && echo true || echo false)"
+# A module named by its own --with-/--without- flag keeps that choice even
+# with --with-all-tested.
+ALL_TESTED=0
+declare -A EXPLICIT=()
+set_module() {   # set_module MODULE true|false
+    local var="WITH_${1//-/_}"
+    printf -v "${var^^}" '%s' "$2"
+    EXPLICIT["$1"]=1
+}
+check_earbuds() {   # The earbuds column is part of the quick settings' card.
+    if [[ "$WITH_EARBUDS" == true && "$WITH_QUICK_SETTINGS" != true ]]; then
+        fail "The earbuds column needs the quick settings: add --with-quick-settings, or leave it out with --without-earbuds."
+    fi
+}
 FROM_ZIP=""
 args=()
 while (( $# > 0 )); do
@@ -113,26 +132,18 @@ for arg in "${args[@]+"${args[@]}"}"; do
         --dev) MODE=dev ;;
         --user) MODE=user ;;
         --allow-untested) ALLOW_UNTESTED=1 ;;
-        --with-password-managers|--with-1password) WITH_PASSWORD_MANAGERS=true ;;
-        --without-password-managers|--without-1password) WITH_PASSWORD_MANAGERS=false ;;
-        --with-custom-addins) WITH_CUSTOM_ADDINS=true ;;
-        --without-custom-addins) WITH_CUSTOM_ADDINS=false ;;
-        --with-quick-settings) WITH_QUICK_SETTINGS=true ;;
-        --without-quick-settings) WITH_QUICK_SETTINGS=false ;;
-        --with-earbuds) WITH_EARBUDS=true ;;
-        --without-earbuds) WITH_EARBUDS=false ;;
-        --with-gestures) WITH_GESTURES=true ;;
-        --without-gestures) WITH_GESTURES=false ;;
-        --with-large-spacing) WITH_LARGE_SPACING=true ;;
-        --without-large-spacing) WITH_LARGE_SPACING=false ;;
+        --with-all-tested) ALL_TESTED=1 ;;
+        --with-1password) set_module password-managers true ;;
+        --without-1password) set_module password-managers false ;;
+        --with-password-managers|--with-custom-addins|--with-quick-settings|--with-earbuds|--with-gestures|--with-large-spacing)
+            set_module "${arg#--with-}" true ;;
+        --without-password-managers|--without-custom-addins|--without-quick-settings|--without-earbuds|--without-gestures|--without-large-spacing)
+            set_module "${arg#--without-}" false ;;
         *) other_args+=("$arg") ;;
     esac
 done
 parse_common_options "${other_args[@]+"${other_args[@]}"}"
-# The earbuds column is part of the quick settings' card.
-if [[ "$WITH_EARBUDS" == true && "$WITH_QUICK_SETTINGS" != true ]]; then
-    fail "The earbuds column needs the quick settings: add --with-quick-settings, or leave it out with --without-earbuds."
-fi
+(( ALL_TESTED )) || check_earbuds
 
 # ---- Checks before anything is changed -------------------------------------
 
@@ -187,6 +198,22 @@ if [[ -z "$FROM_ZIP" && -f "$BUILT_DIR/metadata.json" && -d "$ROOT/feature" ]] \
     && [[ -n "$(find "$ROOT/feature" "$ROOT/scripts/patch_release.py" -newer "$BUILT_DIR/metadata.json" -type f -print -quit 2>/dev/null)" ]]; then
     warn "Source files are newer than the build in build/: this installs the OLDER build."
     warn "To install the current files, run ./build.sh first, then ./install.sh again."
+fi
+# [install:all-tested] --with-all-tested includes every optional module whose
+# manual check passed for this build's release; build.sh records them in
+# build-info.json. See CONTRIBUTING.md#install-all-tested
+if (( ALL_TESTED )); then
+    tested_modules="$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1])).get("tested_modules"); print(" ".join(m) if isinstance(m, list) else "-")' "$BUILT_DIR/build-info.json" 2>/dev/null || echo -)"
+    [[ "$tested_modules" != - ]] \
+        || fail "The build does not list its tested modules, so --with-all-tested cannot be used. Run ./build.sh again, or name the modules with --with-… flags."
+    for module in $tested_modules; do
+        case "$module" in
+            password-managers|custom-addins|quick-settings|earbuds|gestures|large-spacing)
+                [[ -n "${EXPLICIT[$module]:-}" ]] || set_module "$module" true ;;
+        esac
+    done
+    say "Tested modules included: ${tested_modules:-none}"
+    check_earbuds
 fi
 for file in extension.js upstream-extension.js cursorFollow.js prefs.js; do
     [[ -f "$BUILT_DIR/$file" ]] || fail "The build is incomplete (no $file). Run ./build.sh again."

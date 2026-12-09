@@ -157,7 +157,12 @@ check "release-asset.sh refuses an untested build" '[[ $? -ne 0 && ! -e "$ZIP" ]
 echo '{"tested_release": true, "project_version": "9.8.6"}' > "$REPO/build/$UUID/build-info.json"
 run "$REPO/release-asset.sh"
 check "release-asset.sh refuses a build of another version" '[[ $? -ne 0 && ! -e "$ZIP" ]]'
-echo '{"tested_release": true, "project_version": "9.8.7"}' > "$REPO/build/$UUID/build-info.json"
+echo '{"tested_release": true, "project_version": "9.8.7", "tested_modules": ["earbuds", "gestures", "quick-settings"]}' > "$REPO/build/$UUID/build-info.json"
+# A real repository from here on, for the tag check.
+rm -rf "$REPO/.git" && git -C "$REPO" init -q && git -C "$REPO" -c user.name=Test -c user.email=test@example.invalid commit -q --allow-empty -m "Release 9.8.7"
+run "$REPO/release-asset.sh"
+check "release-asset.sh refuses a commit without the tag v<VERSION>" '[[ $? -ne 0 && ! -e "$ZIP" ]] && grep -q "tag v9.8.7" "$SANDBOX/out"'
+git -C "$REPO" tag v9.8.7
 run "$REPO/release-asset.sh"
 check "release-asset.sh packs the zip and its checksum" '[[ $? -eq 0 && -f "$ZIP" ]] && (cd "$REPO/dist" && sha256sum -c --quiet "$(basename "$ZIP").sha256")'
 unzip -Z1 "$ZIP" > "$SANDBOX/zip-list"
@@ -177,6 +182,11 @@ check "--from-zip refuses a zip that does not match its checksum" '[[ $? -ne 0 ]
 run "$REPO/install.sh" --yes --from-zip "$SANDBOX/no-such.zip"
 check "--from-zip refuses a missing file" '[[ $? -ne 0 ]]'
 
+run "$REPO/install.sh" --yes --from-zip "$ZIP" --with-all-tested --without-gestures --with-large-spacing
+check "--with-all-tested includes the tested modules; module flags still decide" '[[ $? -eq 0 ]] && grep -q "quickSettings: true" "$EXT_DIR/features.js" && grep -q "earbuds: true" "$EXT_DIR/features.js" && grep -q "gestures: false" "$EXT_DIR/features.js" && grep -q "largeSpacing: true" "$EXT_DIR/features.js" && grep -q "passwordManagers: false" "$EXT_DIR/features.js"'
+run "$REPO/install.sh" --yes --with-all-tested
+check "--with-all-tested refuses a build that does not list its tested modules" '[[ $? -ne 0 ]] && grep -q "tested modules" "$SANDBOX/out"'
+
 mkdir -p "$SANDBOX/unpacked" && (cd "$SANDBOX/unpacked" && unzip -q "$ZIP")
 rm -rf "$EXT_DIR"
 run "$SANDBOX/unpacked/greedy-clipboard-history-dialog-9.8.7/install.sh" --yes
@@ -189,6 +199,7 @@ echo "9.9.0" > "$REPO/VERSION"
 make_build true newer
 echo "built" > "$REPO/build/BUILD-INFO"
 echo '{"tested_release": true, "project_version": "9.9.0"}' > "$REPO/build/$UUID/build-info.json"
+git -C "$REPO" -c user.name=Test -c user.email=test@example.invalid commit -q --allow-empty -m "Release 9.9.0" && git -C "$REPO" tag v9.9.0
 run "$REPO/release-asset.sh"
 NEW_ZIP="$REPO/dist/greedy-clipboard-history-dialog-9.9.0.zip"
 release_answer() {   # release_answer TAG ZIP [SHA_FILE]

@@ -45,36 +45,43 @@ As of 2026-11-29.
 - Released: 1.7.0, tag `v1.7.0` on commit `b9e9a0c` (= `origin/main`,
   checked 2026-11-29). Ten of ten manual checks recorded as passed on
   2026-11-28 on GNOME Shell 51.1; GNOME Shell 46 to 50 untested.
-- In progress, branch `feature/release-zip` (local only, not pushed; D9):
+- In progress, branch `feature/release-zip`. Commit `16db017` fetched to the
+  owner's Fedora machine over SSH on 2026-12-09 for the local CI run (D9);
+  later commits are local only:
   - `release-asset.sh` packs a tested build into a release zip with a
     SHA-256 file; `install.sh --from-zip FILE` installs it without network or
     a running GNOME Shell and keeps an installer copy (D2 to D5).
   - User-mode updates without notification: check ten minutes after login,
     result and Update button in the preferences, `update.sh` installs the
     latest release zip after an install from a zip (D6).
+  - `install.sh --with-all-tested` (D7), the tag check in
+    `release-asset.sh` (D8), hosted CI only for pull requests, `main` and
+    manual runs (D12), and `CLAUDE.md` committed (D10).
   - Verified on 2026-12-08 in this environment: syntax checks, ShellCheck,
     patcher, installer, migration and JavaScript tests, doc-tag check. Not run
     here: the build-swap test and the CI build step (they need `zip` and
     `glib-compile-schemas`; the build-swap test fails the same way on
     untouched `main`), the smoke test, and the preferences page, which has
     no unit test. Nothing of this branch has run on GNOME.
-- Next steps: the owner runs `tests/run-tests.sh` and the CI build step on the
-  Fedora machine and pushes the branch (D9); then the manual check of the
+- Verified on 2026-12-09 in this environment for D7, D8 and D12: installer
+  tests (64 passed), ShellCheck, bash syntax, doc-tag check, and the
+  `tested_modules` code of `build.sh` run alone against
+  `tested-releases.json`. Not run: `build.sh` itself, the build check.
+- Next steps: the owner runs `tests/run-tests.sh` and
+  `./build.sh && python3 tests/check_build.py` on Fedora for the newest
+  commit of the branch and pushes it (D9); then the manual check of the
   Update button and a zip install on GNOME 51; merge; release with the zip;
-  tell the kohaku developer thread the version.
-- Waiting for the owner:
-  - D7, an install flag for all tested modules.
-  - D8, a check that the release tag matches `VERSION`.
-  - Approval of `CLAUDE.md` (untracked, written 2026-11-29).
-  - Switching code tags to `[doc:<id>]` with one `docs/CODE.md`, as the
-    global rules require; not started.
-  - Merge of `feature/release-zip`, then a release with the zip attached.
+  tell the kohaku developer thread the version and `--with-all-tested`.
+- Deferred: the switch to `[doc:<id>]` tags with `docs/CODE.md` (D11),
+  approved 2026-12-09, not started; about 230 tags in the code and their
+  entries in `docs/*.md` and `CONTRIBUTING.md`. Held because the usage pace
+  was `SLOW` on 2026-12-09; waits for the owner's word on when.
+- Waiting for the owner: merge of `feature/release-zip`, then a release
+  with the zip attached.
 - Other open items: confirm that the GitHub release page of v1.7.0 exists
   (not checked: `gh` is not installed in this environment); README
   screenshots show 1.2.0; the README table "Verified GNOME Shell versions"
   lacks columns for gestures, add-ins, quick settings and earbuds.
-- The hosted CI workflow runs on every push to every branch, which the global
-  rules ask to change; a proposal is pending.
 
 ## Plan
 
@@ -121,18 +128,29 @@ Decisions before 2026-11-29 are summarised in `.claude/handover.md`
   this applies to checkout installs too: "all installs, except for the dev
   install". Replaces the user-mode notification for new tested releases or
   `feature/` commits on `main`.
-- **D7 (open):** an install flag such as `--with-all-tested` that includes
-  every module the manual checks cover, so that configuration management no
-  longer reads the flags out of `install.sh`. Requested by the kohaku
-  developer thread on 2026-11-29. It relayed the owner's general approval:
-  "if anyone has accessible development to better support the ansible
-  install, I approve". That reached this thread through a linked thread, not
-  the broker, so it waits for the owner's confirmation here.
+- **D7 (2026-12-09, owner):** `install.sh --with-all-tested` includes every
+  optional module whose manual check passed for the release; a module's own
+  flag still decides for it. `build.sh` records the modules in
+  `build-info.json` (`tested_modules`). Requested by the kohaku developer
+  thread on 2026-11-29 so that configuration management no longer reads the
+  flags out of `install.sh`. Owner's answer to the recommendation:
+  "approved".
 - **D9 (2026-12-08, owner):** the full local CI runs on the owner's Fedora
   machine, which then pushes `feature/release-zip`; this environment cannot
   run the build step. Owner's answer to the proposal: "approved".
-- **D8 (open):** `release-asset.sh` refuses when `HEAD` has no tag
-  `v<VERSION>`, so the tag, `VERSION` and `project_version` always agree.
+- **D8 (2026-12-09, owner):** `release-asset.sh` refuses when `HEAD` has no
+  tag `v<VERSION>`, so the tag, `VERSION` and `project_version` always
+  agree. Owner's answer: "approved".
+- **D10 (2026-12-09, owner):** `CLAUDE.md` (written 2026-11-29) is approved
+  and committed. Owner's answer: "approved".
+- **D11 (2026-12-09, owner):** code tags switch to the global form
+  `[doc:<id>]`, with one entry per tag in `docs/CODE.md` and a test that
+  tags and entries match. Replaces the per-feature tags such as
+  `[gestures:tap]` with anchors on the feature pages. Owner's answer:
+  "approved". Not started (see State).
+- **D12 (2026-12-09, owner):** hosted CI runs for pull requests, pushes to
+  `main` and manual runs, no longer for every push to every branch. Owner's
+  answer: "approved".
 
 ## History
 
@@ -147,4 +165,7 @@ Decisions before 2026-11-29 are summarised in `.claude/handover.md`
   `feature/release-zip` (`e5d1ff6`). Kohaku told: the first install from the
   zip must pass `--user` to leave developer mode.
 - 2026-12-08: D6 and D9 decided. User-mode updates and the installer copy
-  added on `feature/release-zip`.
+  added on `feature/release-zip` (`16db017`).
+- 2026-12-09: `16db017` fetched to Fedora over SSH for the local CI run. D7,
+  D8, D10, D11 and D12 decided; D7, D8, D10 and D12 implemented on
+  `feature/release-zip`.

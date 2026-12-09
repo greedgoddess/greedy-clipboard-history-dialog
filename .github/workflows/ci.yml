@@ -6,11 +6,16 @@
 # have, and replacing the missing services with stand-ins is not a test
 # ground this project relies on. It runs on a GNOME desktop instead, and
 # update-test-and-push.sh records a release as tested only when it passes.
+#
+# Hosted runs are kept for pull requests, merges into main and runs started by
+# hand (Actions → CI → Run workflow); every push is checked locally first.
 name: CI
 
 on:
-  push:
   pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
   checks:

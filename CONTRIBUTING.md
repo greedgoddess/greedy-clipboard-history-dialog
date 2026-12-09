@@ -27,6 +27,11 @@ desktop. CI does not run the smoke test: it needs a real GNOME session, so it ru
 on a GNOME desktop only. CI runs everything else. The cursor-follow unit tests need Node.js
 (`sudo dnf install nodejs`).
 
+Hosted CI on GitHub runs for pull requests, pushes to `main` and runs started
+by hand (Actions → CI → Run workflow), not for every push to a branch. Run
+`tests/run-tests.sh` and `./build.sh && python3 tests/check_build.py`
+locally before each push.
+
 Automated tests cannot see where the panel opens. Before recording a new
 GNOME Shell version as verified in the README, go through the
 [testing checklist](docs/cursor-follow.md#testing) by hand.
@@ -160,6 +165,32 @@ source files are newer than the build. The zip has one top folder,
 `README.md` and `build/` with the extension and every optional module. It contains the
 original's code with its LICENSE and copyright notices, as described in
 NOTICE.
+
+<a id="release-asset-tag"></a>
+## `release-asset:tag`
+
+`./release-asset.sh` refuses unless `HEAD` carries the tag `v<VERSION>`.
+Together with the version check above, the tag, `VERSION` and the build's
+`project_version` then agree, and the zip is made from the tagged commit.
+
+<a id="build-tested-modules"></a>
+## `build:tested-modules`
+
+`./build.sh` writes `tested_modules` to `build-info.json`: the optional
+modules whose manual check in `tested-releases.json` passed for the release
+being built (matched by content SHA-256). Check names map to modules by
+their first words: "Password managers", "Custom add-ins", "Quick settings",
+"Earbuds", "Gestures", "Large spacing". Earbuds are listed only with the
+quick settings. A build of an untested release lists none.
+
+<a id="install-all-tested"></a>
+## `install:all-tested`
+
+`./install.sh --with-all-tested` includes every module in the build's
+`tested_modules`. A module's own `--with-…` or `--without-…` flag still
+decides for that module. A build without `tested_modules` (made before
+1.8.0) is refused with this flag. Configuration management can use it
+instead of listing the module flags.
 
 <a id="install-from-zip"></a>
 ## `install:from-zip`

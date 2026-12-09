@@ -40,6 +40,13 @@ if [[ -d "$ROOT/feature" ]] \
     fail "Source files are newer than the build in build/. Run ./build.sh first."
 fi
 
+# [release-asset:tag] The release is made from the commit its tag names, so
+# the tag, VERSION and the build's project_version agree.
+# See CONTRIBUTING.md#release-asset-tag
+require_command git "Install it with: sudo dnf install git"
+git -C "$ROOT" tag --points-at HEAD 2>/dev/null | grep -qx "v$VERSION" \
+    || fail "The tag v$VERSION is not on this commit. Tag the release commit first, then run ./build.sh and this script on it."
+
 mkdir -p "$DIST_DIR"
 rm -f -- "$ZIP" "$ZIP.sha256"
 # Written with Python's zipfile: no zip tool needed, and the entries are in a

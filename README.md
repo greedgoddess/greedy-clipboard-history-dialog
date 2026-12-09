@@ -158,6 +158,8 @@ password manager integration, `--with-custom-addins` custom add-ins,
 `--with-gestures` the gestures, and `--with-large-spacing` large spacing;
 `--without-…` removes them. All are left out by default, and each is kept
 by later installs. (`--with-1password` is the older name for the first.)
+`--with-all-tested` includes every module whose manual check passed for
+the release; a `--without-…` flag still leaves one out.
 
 **Update:** Preferences → Cursor-Follow shows the installed version and,
 when **Check for updates** is on, whether a newer release was found ten
