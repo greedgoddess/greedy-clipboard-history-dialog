@@ -45,10 +45,12 @@ As of 2026-11-29.
 - Released: 1.7.0, tag `v1.7.0` on commit `b9e9a0c` (= `origin/main`,
   checked 2026-11-29). Ten of ten manual checks recorded as passed on
   2026-11-28 on GNOME Shell 51.1; GNOME Shell 46 to 50 untested.
-- In progress, branch `feature/release-zip`, pushed to GitHub at `fb6cca2`
-  on 2026-12-09 by the owner after the full local CI passed on Fedora
-  (owner's report: `./build.sh`, `tests/run-tests.sh` with the smoke test,
-  `tests/check_build.py`). Record-only commits after it are local:
+- Merged into `main` on 2026-12-09 (`6a5ccb2`, pull request #1, from
+  `feature/release-zip` at `2d9049f`; hosted CI passed on `2d9049f`). The
+  full local CI passed on Fedora at `fb6cca2` (owner's report: `./build.sh`,
+  `tests/run-tests.sh` with the smoke test, `tests/check_build.py`); later
+  commits change only this record. Not yet released; `VERSION` is 1.7.0.
+  Contents:
   - `release-asset.sh` packs a tested build into a release zip with a
     SHA-256 file; `install.sh --from-zip FILE` installs it without network or
     a running GNOME Shell and keeps an installer copy (D2 to D5).
@@ -71,8 +73,7 @@ As of 2026-11-29.
 - Update button checked by the owner on GNOME 51 on 2026-12-09 with a
   user-mode install from the checkout (`--with-all-tested`): "works"
   (owner's report; expected result "Up to date").
-- Next steps: the owner merges the pull request of `feature/release-zip`;
-  releases 1.8.0. The zip install is checked during
+- Next steps: the owner releases 1.8.0 (CONTRIBUTING.md, Releases). The zip install is checked during
   the release, between packing the zip and `gh release create`: D8 lets
   `release-asset.sh` pack only a commit tagged `v<VERSION>`, so no zip of
   this branch can be made before. Then tell the kohaku developer thread the
@@ -83,8 +84,7 @@ As of 2026-11-29.
   was `SLOW` on 2026-12-09. The owner asked for it after 04:00; a T3 Code
   scheduled task runs it in this thread on 2026-12-10 at 04:00 (CET) on a
   new branch `feature/doc-tags`, unless the pace is then `SLOW` or `STOP`.
-- Waiting for the owner: merge of `feature/release-zip`, then a release
-  with the zip attached.
+- Waiting for the owner: the 1.8.0 release with the zip attached.
 - Other open items: confirm that the GitHub release page of v1.7.0 exists
   (not checked: `gh` is not installed in this environment); README
   screenshots show 1.2.0; the README table "Verified GNOME Shell versions"
@@ -158,6 +158,9 @@ Decisions before 2026-11-29 are summarised in `.claude/handover.md`
 - **D12 (2026-12-09, owner):** hosted CI runs for pull requests, pushes to
   `main` and manual runs, no longer for every push to every branch. Owner's
   answer: "approved".
+- **D13 (2026-12-09, owner):** the developer thread merged pull request #1
+  on the owner's instruction, "you merge", after hosted CI passed on its
+  head commit. Applies to that pull request only.
 
 ## History
 
@@ -176,3 +179,4 @@ Decisions before 2026-11-29 are summarised in `.claude/handover.md`
 - 2026-12-09: D7, D8, D10, D11 and D12 decided; D7, D8, D10 and D12
   implemented on `feature/release-zip` (`fb6cca2`). The branch reached
   Fedora over SSH; the owner ran the full CI there and pushed `fb6cca2`.
+  Pull request #1 opened and merged into `main` (`6a5ccb2`).
