@@ -75,7 +75,9 @@ As of 2026-11-29.
 - Deferred: the switch to `[doc:<id>]` tags with `docs/CODE.md` (D11),
   approved 2026-12-09, not started; about 230 tags in the code and their
   entries in `docs/*.md` and `CONTRIBUTING.md`. Held because the usage pace
-  was `SLOW` on 2026-12-09; waits for the owner's word on when.
+  was `SLOW` on 2026-12-09. The owner asked for it after 04:00; a T3 Code
+  scheduled task runs it in this thread on 2026-12-10 at 04:00 (CET) on a
+  new branch `feature/doc-tags`, unless the pace is then `SLOW` or `STOP`.
 - Waiting for the owner: merge of `feature/release-zip`, then a release
   with the zip attached.
 - Other open items: confirm that the GitHub release page of v1.7.0 exists
