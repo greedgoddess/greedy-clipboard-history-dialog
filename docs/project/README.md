@@ -68,9 +68,11 @@ As of 2026-11-29.
   tests (64 passed), ShellCheck, bash syntax, doc-tag check, and the
   `tested_modules` code of `build.sh` run alone against
   `tested-releases.json`. Not run: `build.sh` itself, the build check.
-- Next steps: the owner checks the Update button on GNOME 51 with a
-  user-mode install from the checkout; opens and merges a pull request of
-  `feature/release-zip`; releases 1.8.0. The zip install is checked during
+- Update button checked by the owner on GNOME 51 on 2026-12-09 with a
+  user-mode install from the checkout (`--with-all-tested`): "works"
+  (owner's report; expected result "Up to date").
+- Next steps: the owner merges the pull request of `feature/release-zip`;
+  releases 1.8.0. The zip install is checked during
   the release, between packing the zip and `gh release create`: D8 lets
   `release-asset.sh` pack only a commit tagged `v<VERSION>`, so no zip of
   this branch can be made before. Then tell the kohaku developer thread the
