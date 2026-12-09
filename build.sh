@@ -168,12 +168,27 @@ B_PROJECT_VERSION="$(cat "$ROOT/VERSION")" \
 B_FEATURE_COMMIT="$(git -C "$ROOT" log -1 --format=%H -- feature 2>/dev/null || true)" \
 B_CHECKOUT_COMMIT="$(git -C "$ROOT" rev-parse HEAD 2>/dev/null || true)" \
 B_SOURCE="$SOURCE_DESC" B_SOURCE_URL="$SOURCE_URL" B_CONTENT_HASH="$CONTENT_HASH" \
-B_TESTED="$TESTED" B_INTERNALS="$INTERNALS_CHECK" \
+B_TESTED="$TESTED" B_INTERNALS="$INTERNALS_CHECK" B_TESTED_FILE="$ROOT/tested-releases.json" \
 B_SHELL="$(gnome-shell --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)*' | head -n1 || true)" \
 python3 - "$WORK/report.json" "$WORK/warnings.txt" > "$WORK/$UUID/build-info.json" <<'PY'
 import datetime, json, os, sys
 report = json.load(open(sys.argv[1]))
 env = os.environ
+# [build:tested-modules] The optional modules whose manual check passed for
+# this release, for install.sh --with-all-tested. See CONTRIBUTING.md#build-tested-modules
+MODULES = {'Password managers': 'password-managers', 'Custom add-ins': 'custom-addins',
+           'Quick settings': 'quick-settings', 'Earbuds': 'earbuds', 'Gestures': 'gestures',
+           'Large spacing': 'large-spacing'}
+tested_modules = []
+if env['B_TESTED'] == 'true':
+    for record in json.load(open(env['B_TESTED_FILE'])):
+        if record.get('content_sha256') == env['B_CONTENT_HASH']:
+            for check, result in (record.get('manual_checks') or {}).items():
+                module = MODULES.get(check.split(' (')[0])
+                if module and result == 'passed':
+                    tested_modules.append(module)
+    if 'quick-settings' not in tested_modules and 'earbuds' in tested_modules:
+        tested_modules.remove('earbuds')   # the earbuds column is part of the quick settings
 print(json.dumps({
     'project': 'greedy-clipboard-history-dialog',
     'project_version': env['B_PROJECT_VERSION'].strip(),
@@ -189,6 +204,7 @@ print(json.dumps({
     'source_url': env['B_SOURCE_URL'],
     'content_sha256': env['B_CONTENT_HASH'],
     'tested_release': env['B_TESTED'] == 'true',
+    'tested_modules': sorted(tested_modules),
     'built_at': datetime.datetime.now().astimezone().isoformat(timespec='seconds'),
     'built_on_gnome_shell': env['B_SHELL'],
     'internals_check': env['B_INTERNALS'],

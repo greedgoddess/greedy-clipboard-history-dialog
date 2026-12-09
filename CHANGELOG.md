@@ -3,6 +3,30 @@
 Versions of this project. The Clipboard History release each build is based
 on is listed in the README under "Tested releases".
 
+## Unreleased
+
+- Releases: each GitHub release carries a ready-built zip of the extension
+  with a SHA-256 checksum, made by `./release-asset.sh`. It installs without
+  network access.
+- Installer: `./install.sh --from-zip FILE` installs a release zip, checking
+  `FILE.sha256` when it is there. An unpacked zip installs with its own
+  `./install.sh`. Neither needs a running GNOME Shell; the extension starts
+  at the next login. An install from a zip keeps a copy of the installer
+  scripts in `~/.local/share/greedy-clipboard-history-dialog/installer/`.
+- Updates (except on developer machines): no notification any more. Ten
+  minutes after login, the extension checks GitHub for a newer release and
+  shows the result in Preferences → Cursor-Follow, with an **Update** button
+  that runs `update.sh`. The switch is now called **Check for updates**.
+  Unreleased commits on `main` are no longer reported.
+- `update.sh`: after an install from a release zip, installs the latest
+  release zip from GitHub when it is newer, after checking its SHA-256.
+- Installer: `./install.sh --with-all-tested` includes every optional module
+  whose manual check passed for the release being installed; a module's own
+  `--without-…` flag still leaves it out. Builds record these modules in
+  `build-info.json` (`tested_modules`).
+- `release-asset.sh` refuses unless the release commit carries the tag
+  `v<VERSION>`.
+
 ## 1.7.0 — 2026-11-28
 
 - Quick settings: audio output, optional and off by default (Preferences

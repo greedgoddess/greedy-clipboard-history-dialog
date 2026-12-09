@@ -20,12 +20,21 @@
 #                             apps; 1Password for now). --with-1password and
 #                             --without-1password are older names for it.
 #   --with-large-spacing   large spacing: taller tabs and icon buttons
+#   --with-all-tested         every module above whose manual check passed
+#                             for this release (see tested-releases.json)
+#
+# --from-zip FILE installs the release zip made by ./release-asset.sh instead
+# of build/: no build, no network, and no running GNOME Shell needed (a
+# session bus is, for gsettings and dconf; dbus-run-session will do). A
+# FILE.sha256 next to it is checked. An unpacked release zip installs with
+# its own ./install.sh, without --from-zip.
 #
 # Both modes install the same build. --dev makes this a developer machine:
 # update notifications then watch Clipboard History releases, and
-# ./update-test-and-push.sh may run. --user switches back: notifications
-# watch this project's repository. Without either flag, the machine keeps its
-# current mode (user on a first install).
+# ./update-test-and-push.sh may run. --user switches back: the preferences
+# show new releases of this project, without a notification, and install them
+# with their Update button. Without either flag, the machine keeps its current
+# mode (user on a first install).
 set -euo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/common.sh
@@ -36,7 +45,8 @@ usage() {
     say "Installs the build in build/ for the current user, building it first if needed."
     say "  --dev       developer machine: notifications watch Clipboard History"
     say "              releases; ./update-test-and-push.sh may run"
-    say "  --user      user machine: notifications watch this project's repository"
+    say "  --user      user machine: the preferences show new releases of this"
+    say "              project and install them with their Update button"
     say "  --with-password-managers"
     say "              include the password manager integration (third-party apps;"
     say "              left out by default; kept on later installs)"
@@ -68,6 +78,12 @@ usage() {
     say "              default; kept on later installs)"
     say "  --without-large-spacing"
     say "              leave large spacing out (the default)"
+    say "  --with-all-tested"
+    say "              include every optional module whose manual check passed for"
+    say "              this release; a --without-… flag still leaves one out"
+    say "  --from-zip FILE"
+    say "              install a release zip (made by ./release-asset.sh) instead of"
+    say "              build/; checks FILE.sha256 when it is there"
     say "  --allow-untested"
     say "              install a build of a release not in tested-releases.json"
     say "              without asking (--yes alone does not allow that)"
@@ -87,32 +103,47 @@ WITH_GESTURES="$(grep -q 'gestures: true' "$INSTALL_DIR/features.js" 2>/dev/null
 WITH_CUSTOM_ADDINS="$(grep -q 'customAddins: true' "$INSTALL_DIR/features.js" 2>/dev/null && echo true || echo false)"
 WITH_QUICK_SETTINGS="$(grep -q 'quickSettings: true' "$INSTALL_DIR/features.js" 2>/dev/null && echo true || echo false)"
 WITH_EARBUDS="$(grep -q 'earbuds: true' "$INSTALL_DIR/features.js" 2>/dev/null && echo true || echo false)"
+# A module named by its own --with-/--without- flag keeps that choice even
+# with --with-all-tested.
+ALL_TESTED=0
+declare -A EXPLICIT=()
+set_module() {   # set_module MODULE true|false
+    local var="WITH_${1//-/_}"
+    printf -v "${var^^}" '%s' "$2"
+    EXPLICIT["$1"]=1
+}
+check_earbuds() {   # The earbuds column is part of the quick settings' card.
+    if [[ "$WITH_EARBUDS" == true && "$WITH_QUICK_SETTINGS" != true ]]; then
+        fail "The earbuds column needs the quick settings: add --with-quick-settings, or leave it out with --without-earbuds."
+    fi
+}
+FROM_ZIP=""
+args=()
+while (( $# > 0 )); do
+    if [[ "$1" == --from-zip ]]; then
+        FROM_ZIP="${2:?--from-zip needs a file}"; shift 2
+    else
+        args+=("$1"); shift
+    fi
+done
 other_args=()
-for arg in "$@"; do
+for arg in "${args[@]+"${args[@]}"}"; do
     case "$arg" in
         --dev) MODE=dev ;;
         --user) MODE=user ;;
         --allow-untested) ALLOW_UNTESTED=1 ;;
-        --with-password-managers|--with-1password) WITH_PASSWORD_MANAGERS=true ;;
-        --without-password-managers|--without-1password) WITH_PASSWORD_MANAGERS=false ;;
-        --with-custom-addins) WITH_CUSTOM_ADDINS=true ;;
-        --without-custom-addins) WITH_CUSTOM_ADDINS=false ;;
-        --with-quick-settings) WITH_QUICK_SETTINGS=true ;;
-        --without-quick-settings) WITH_QUICK_SETTINGS=false ;;
-        --with-earbuds) WITH_EARBUDS=true ;;
-        --without-earbuds) WITH_EARBUDS=false ;;
-        --with-gestures) WITH_GESTURES=true ;;
-        --without-gestures) WITH_GESTURES=false ;;
-        --with-large-spacing) WITH_LARGE_SPACING=true ;;
-        --without-large-spacing) WITH_LARGE_SPACING=false ;;
+        --with-all-tested) ALL_TESTED=1 ;;
+        --with-1password) set_module password-managers true ;;
+        --without-1password) set_module password-managers false ;;
+        --with-password-managers|--with-custom-addins|--with-quick-settings|--with-earbuds|--with-gestures|--with-large-spacing)
+            set_module "${arg#--with-}" true ;;
+        --without-password-managers|--without-custom-addins|--without-quick-settings|--without-earbuds|--without-gestures|--without-large-spacing)
+            set_module "${arg#--without-}" false ;;
         *) other_args+=("$arg") ;;
     esac
 done
 parse_common_options "${other_args[@]+"${other_args[@]}"}"
-# The earbuds column is part of the quick settings' card.
-if [[ "$WITH_EARBUDS" == true && "$WITH_QUICK_SETTINGS" != true ]]; then
-    fail "The earbuds column needs the quick settings: add --with-quick-settings, or leave it out with --without-earbuds."
-fi
+(( ALL_TESTED )) || check_earbuds
 
 # ---- Checks before anything is changed -------------------------------------
 
@@ -121,7 +152,34 @@ require_command gsettings "Install it with: sudo dnf install glib2"
 require_command dconf "Install it with: sudo dnf install dconf"
 require_command python3 "Install it with: sudo dnf install python3"
 
-if [[ ! -f "$BUILT_DIR/metadata.json" ]]; then
+# [install:from-zip] A release zip is unpacked into the working folder and
+# its build installed as if it were build/. See CONTRIBUTING.md#install-from-zip
+UNPACK_DIR=""
+if [[ -n "$FROM_ZIP" ]]; then
+    [[ -f "$FROM_ZIP" ]] || fail "No such file: $FROM_ZIP"
+    if [[ -f "$FROM_ZIP.sha256" ]]; then
+        expected="$(cut -d' ' -f1 "$FROM_ZIP.sha256")"
+        actual="$(sha256sum "$FROM_ZIP" | cut -d' ' -f1)"
+        [[ "$expected" == "$actual" ]] || fail "$FROM_ZIP does not match $FROM_ZIP.sha256."
+        say "Checksum matches $FROM_ZIP.sha256."
+    else
+        warn "No $FROM_ZIP.sha256 next to the zip; its checksum was not checked."
+    fi
+    mkdir -p "$WORK_DIR"
+    UNPACK_DIR="$(mktemp -d "$WORK_DIR/unpacked.XXXXXX")"
+    trap 'rm -rf -- "$UNPACK_DIR"' EXIT
+    python3 - "$FROM_ZIP" "$UNPACK_DIR" <<'UNZIP'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    for name in archive.namelist():
+        if name.startswith('/') or '..' in name.split('/'):
+            sys.exit(f'ERROR: unsafe path in the zip: {name}')
+    archive.extractall(sys.argv[2])
+UNZIP
+    BUILT_DIR="$(find "$UNPACK_DIR" -mindepth 3 -maxdepth 3 -type d -path "*/build/$UUID" -print -quit)"
+    [[ -n "$BUILT_DIR" && -f "$BUILT_DIR/metadata.json" ]] \
+        || fail "$FROM_ZIP is not a release zip of this project (no build/$UUID in it)."
+elif [[ ! -f "$BUILT_DIR/metadata.json" ]]; then
     shell_major="$(gnome-shell --version 2>/dev/null | grep -oE '[0-9]+' | head -n1 || true)"
     if python3 "$ROOT/scripts/upstream.py" tested --shell "$shell_major" >/dev/null 2>&1; then
         say "Nothing built yet; building the newest tested release…"
@@ -136,10 +194,26 @@ fi
 # [install:stale-build] The installer installs what is in build/ and does not
 # rebuild it. If source files are newer than the build, say so, because the
 # changes in them would not be installed. See CONTRIBUTING.md#install-stale-build
-if [[ -f "$BUILT_DIR/metadata.json" && -d "$ROOT/feature" ]] \
+if [[ -z "$FROM_ZIP" && -f "$BUILT_DIR/metadata.json" && -d "$ROOT/feature" ]] \
     && [[ -n "$(find "$ROOT/feature" "$ROOT/scripts/patch_release.py" -newer "$BUILT_DIR/metadata.json" -type f -print -quit 2>/dev/null)" ]]; then
     warn "Source files are newer than the build in build/: this installs the OLDER build."
     warn "To install the current files, run ./build.sh first, then ./install.sh again."
+fi
+# [install:all-tested] --with-all-tested includes every optional module whose
+# manual check passed for this build's release; build.sh records them in
+# build-info.json. See CONTRIBUTING.md#install-all-tested
+if (( ALL_TESTED )); then
+    tested_modules="$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1])).get("tested_modules"); print(" ".join(m) if isinstance(m, list) else "-")' "$BUILT_DIR/build-info.json" 2>/dev/null || echo -)"
+    [[ "$tested_modules" != - ]] \
+        || fail "The build does not list its tested modules, so --with-all-tested cannot be used. Run ./build.sh again, or name the modules with --with-… flags."
+    for module in $tested_modules; do
+        case "$module" in
+            password-managers|custom-addins|quick-settings|earbuds|gestures|large-spacing)
+                [[ -n "${EXPLICIT[$module]:-}" ]] || set_module "$module" true ;;
+        esac
+    done
+    say "Tested modules included: ${tested_modules:-none}"
+    check_earbuds
 fi
 for file in extension.js upstream-extension.js cursorFollow.js prefs.js; do
     [[ -f "$BUILT_DIR/$file" ]] || fail "The build is incomplete (no $file). Run ./build.sh again."
@@ -174,7 +248,7 @@ INSTALLED_NEW_COPY=0
 # moved aside but the new one is not in place, put the old copy back.
 on_exit() {
     local status=$?
-    rm -rf -- "$STAGE_DIR"
+    rm -rf -- "$STAGE_DIR" "$UNPACK_DIR"
     if (( status != 0 && MOVED_OLD_COPY == 1 && INSTALLED_NEW_COPY == 0 )); then
         warn "Installation failed; restoring the previous copy."
         rm -rf -- "$INSTALL_DIR"
@@ -322,7 +396,29 @@ fi
 # GVariant text accepts a JSON string literal for a string value.
 gvariant_string() { python3 -c 'import json, sys; print(json.dumps(sys.argv[1]))' "$1"; }
 dconf write "${SETTINGS_PATH}developer-mode" "$([[ "$MODE" == dev ]] && echo true || echo false)"
-dconf write "${SETTINGS_PATH}checkout-path" "$(gvariant_string "$ROOT")"
+
+# [install:installer-copy] An install from a release zip (--from-zip, or a
+# run from an unpacked zip, which has no .git) keeps a copy of the installer
+# scripts in the working folder, so that update.sh, which the preferences'
+# Update button runs, is there after the zip is gone. A git checkout is its
+# own installer. See CONTRIBUTING.md#install-installer-copy
+UPDATE_FROM="$ROOT"
+if [[ -n "$FROM_ZIP" || ! -e "$ROOT/.git" ]]; then
+    source_dir="$ROOT"
+    [[ -n "$FROM_ZIP" ]] && source_dir="$(dirname -- "$(dirname -- "$BUILT_DIR")")"
+    copy_dir="$(mktemp -d "$WORK_DIR/installer.new.XXXXXX")"
+    mkdir -p "$copy_dir/scripts"
+    for file in install.sh update.sh uninstall.sh uninstall-previous-version.sh verify.sh \
+                scripts/common.sh VERSION NOTICE CHANGELOG.md README.md; do
+        [[ -f "$source_dir/$file" ]] && cp -- "$source_dir/$file" "$copy_dir/$file"
+    done
+    chmod 755 "$copy_dir"/*.sh
+    chmod 755 "$copy_dir"
+    rm -rf -- "$INSTALLER_DIR"
+    mv -- "$copy_dir" "$INSTALLER_DIR"
+    UPDATE_FROM="$INSTALLER_DIR"
+fi
+dconf write "${SETTINGS_PATH}checkout-path" "$(gvariant_string "$UPDATE_FROM")"
 rm -f -- "$MODE_FILE"
 if [[ -z "$(dconf read "${SETTINGS_PATH}update-notifications")" ]]; then
     dconf write "${SETTINGS_PATH}update-notifications" true
@@ -361,7 +457,7 @@ say "Clipboard history and settings were not changed."
 if [[ "$MODE" == dev ]]; then
     say "Mode: dev. Update notifications watch Clipboard History releases; ./update-test-and-push.sh is available."
 else
-    say "Mode: user. Update notifications watch this project's repository."
+    say "Mode: user. Updates: Preferences → Cursor-Follow shows new releases; its Update button installs them."
 fi
 say "Password manager integration: $([[ "$WITH_PASSWORD_MANAGERS" == true ]] && echo "installed (switch password managers on in Preferences → Password managers)" || echo "not installed (add it with --with-password-managers)")"
 say "Custom add-ins: $([[ "$WITH_CUSTOM_ADDINS" == true ]] && echo "installed (define them in Preferences → Custom add-ins)" || echo "not installed (add them with --with-custom-addins)")"
@@ -369,7 +465,7 @@ say "Quick settings: $([[ "$WITH_QUICK_SETTINGS" == true ]] && echo "installed (
 say "Earbuds: $([[ "$WITH_EARBUDS" == true ]] && echo "installed (switch the column on in Preferences → Quick settings)" || echo "not installed (add them with --with-earbuds)")"
 say "Gestures: $([[ "$WITH_GESTURES" == true ]] && echo "installed (switch them on in Preferences → Keyboard Shortcut and Gestures)" || echo "not installed (add them with --with-gestures)")"
 say "Large spacing: $([[ "$WITH_LARGE_SPACING" == true ]] && echo "installed (switch it on in Preferences → Cursor-Follow)" || echo "not installed (add it with --with-large-spacing)")"
-say "Notifications: $([[ "$(dconf read "${SETTINGS_PATH}update-notifications")" == true ]] && echo on || echo off) (Preferences → Cursor-Follow)"
+say "$([[ "$MODE" == dev ]] && echo "Notifications" || echo "Check for updates"): $([[ "$(dconf read "${SETTINGS_PATH}update-notifications")" == true ]] && echo on || echo off) (Preferences → Cursor-Follow)"
 say
 say "Log out and back in now. GNOME Shell keeps running the code it loaded"
 say "at login until then. Afterwards, check the result with ./verify.sh"

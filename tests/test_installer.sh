@@ -143,4 +143,87 @@ check "interrupted install restores the previous copy" 'grep -q "// plain" "$EXT
 check "interrupted install leaves no staging folder" '! ls "$XDG_DATA_HOME/greedy-clipboard-history-dialog" | grep -q staging'
 rm -f "$SANDBOX/bin/mv"
 
+# ---- Release zip: packed by release-asset.sh, installed without a build ------------
+check "a checkout install updates from the checkout" '[[ $(setting "$NEW_PATH" checkout-path) == "\"$REPO\"" && ! -e "$XDG_DATA_HOME/greedy-clipboard-history-dialog/installer" ]]'
+
+cp -a "$ROOT/release-asset.sh" "$ROOT/update.sh" "$ROOT/verify.sh" "$ROOT/NOTICE" "$ROOT/CHANGELOG.md" "$ROOT/README.md" "$REPO/"
+echo "9.8.7" > "$REPO/VERSION"
+ZIP="$REPO/dist/greedy-clipboard-history-dialog-9.8.7.zip"
+make_build false zipped
+echo "built" > "$REPO/build/BUILD-INFO"
+echo '{"tested_release": false, "project_version": "9.8.7"}' > "$REPO/build/$UUID/build-info.json"
+run "$REPO/release-asset.sh"
+check "release-asset.sh refuses an untested build" '[[ $? -ne 0 && ! -e "$ZIP" ]]'
+echo '{"tested_release": true, "project_version": "9.8.6"}' > "$REPO/build/$UUID/build-info.json"
+run "$REPO/release-asset.sh"
+check "release-asset.sh refuses a build of another version" '[[ $? -ne 0 && ! -e "$ZIP" ]]'
+echo '{"tested_release": true, "project_version": "9.8.7", "tested_modules": ["earbuds", "gestures", "quick-settings"]}' > "$REPO/build/$UUID/build-info.json"
+# A real repository from here on, for the tag check.
+rm -rf "$REPO/.git" && git -C "$REPO" init -q && git -C "$REPO" -c user.name=Test -c user.email=test@example.invalid commit -q --allow-empty -m "Release 9.8.7"
+run "$REPO/release-asset.sh"
+check "release-asset.sh refuses a commit without the tag v<VERSION>" '[[ $? -ne 0 && ! -e "$ZIP" ]] && grep -q "tag v9.8.7" "$SANDBOX/out"'
+git -C "$REPO" tag v9.8.7
+run "$REPO/release-asset.sh"
+check "release-asset.sh packs the zip and its checksum" '[[ $? -eq 0 && -f "$ZIP" ]] && (cd "$REPO/dist" && sha256sum -c --quiet "$(basename "$ZIP").sha256")'
+unzip -Z1 "$ZIP" > "$SANDBOX/zip-list"
+check "the zip holds the installer and every module" 'grep -qx "greedy-clipboard-history-dialog-9.8.7/install.sh" "$SANDBOX/zip-list" && grep -qx "greedy-clipboard-history-dialog-9.8.7/build/$UUID/earbuds.js" "$SANDBOX/zip-list" && grep -qx "greedy-clipboard-history-dialog-9.8.7/build/$UUID/gestures.js" "$SANDBOX/zip-list"'
+
+mv "$REPO/build" "$SANDBOX/build.packed"
+make_build true other
+run "$REPO/install.sh" --yes --from-zip "$ZIP" --with-gestures
+check "--from-zip installs the zip, not build/" '[[ $? -eq 0 ]] && grep -q "// zipped" "$EXT_DIR/extension.js" && grep -q "gestures: true" "$EXT_DIR/features.js" && [[ ! -e "$EXT_DIR/earbuds.js" ]]'
+check "--from-zip checks the checksum and leaves no unpacked folder" 'grep -q "Checksum matches" "$SANDBOX/out" && ! ls "$XDG_DATA_HOME/greedy-clipboard-history-dialog" | grep -q unpacked'
+check "--from-zip adds the extension to the enabled list without GNOME Shell" 'grep -q "$UUID" "$SANDBOX/gs-enabled-extensions"'
+INSTALLER="$XDG_DATA_HOME/greedy-clipboard-history-dialog/installer"
+check "--from-zip keeps the installer, and updates run from there" '[[ -x "$INSTALLER/update.sh" && -x "$INSTALLER/install.sh" && -f "$INSTALLER/scripts/common.sh" && $(setting "$NEW_PATH" checkout-path) == "\"$INSTALLER\"" ]]'
+cp "$ZIP" "$SANDBOX/tampered.zip"; echo "0000  tampered.zip" > "$SANDBOX/tampered.zip.sha256"
+run "$REPO/install.sh" --yes --from-zip "$SANDBOX/tampered.zip"
+check "--from-zip refuses a zip that does not match its checksum" '[[ $? -ne 0 ]] && grep -q "does not match" "$SANDBOX/out"'
+run "$REPO/install.sh" --yes --from-zip "$SANDBOX/no-such.zip"
+check "--from-zip refuses a missing file" '[[ $? -ne 0 ]]'
+
+run "$REPO/install.sh" --yes --from-zip "$ZIP" --with-all-tested --without-gestures --with-large-spacing
+check "--with-all-tested includes the tested modules; module flags still decide" '[[ $? -eq 0 ]] && grep -q "quickSettings: true" "$EXT_DIR/features.js" && grep -q "earbuds: true" "$EXT_DIR/features.js" && grep -q "gestures: false" "$EXT_DIR/features.js" && grep -q "largeSpacing: true" "$EXT_DIR/features.js" && grep -q "passwordManagers: false" "$EXT_DIR/features.js"'
+run "$REPO/install.sh" --yes --with-all-tested
+check "--with-all-tested refuses a build that does not list its tested modules" '[[ $? -ne 0 ]] && grep -q "tested modules" "$SANDBOX/out"'
+
+mkdir -p "$SANDBOX/unpacked" && (cd "$SANDBOX/unpacked" && unzip -q "$ZIP")
+rm -rf "$EXT_DIR"
+run "$SANDBOX/unpacked/greedy-clipboard-history-dialog-9.8.7/install.sh" --yes
+check "an unpacked zip installs with its own install.sh" '[[ $? -eq 0 ]] && grep -q "// zipped" "$EXT_DIR/extension.js"'
+
+# ---- update.sh in the installer copy: the latest release from GitHub -----------------
+# A newer release, served from files: the answer of releases/latest names
+# file:// URLs for its assets.
+echo "9.9.0" > "$REPO/VERSION"
+make_build true newer
+echo "built" > "$REPO/build/BUILD-INFO"
+echo '{"tested_release": true, "project_version": "9.9.0"}' > "$REPO/build/$UUID/build-info.json"
+git -C "$REPO" -c user.name=Test -c user.email=test@example.invalid commit -q --allow-empty -m "Release 9.9.0" && git -C "$REPO" tag v9.9.0
+run "$REPO/release-asset.sh"
+NEW_ZIP="$REPO/dist/greedy-clipboard-history-dialog-9.9.0.zip"
+release_answer() {   # release_answer TAG ZIP [SHA_FILE]
+    printf '{"tag_name": "%s", "assets": [{"name": "%s", "browser_download_url": "file://%s"}, {"name": "%s.sha256", "browser_download_url": "file://%s"}]}' \
+        "$1" "$(basename "$2")" "$2" "$(basename "$2")" "${3:-$2.sha256}" > "$SANDBOX/latest.json"
+}
+export GREEDY_CLIPBOARD_LATEST_RELEASE_URL="file://$SANDBOX/latest.json"
+echo "0000  greedy-clipboard-history-dialog-9.9.0.zip" > "$SANDBOX/wrong.sha256"
+release_answer v9.9.0 "$NEW_ZIP" "$SANDBOX/wrong.sha256"
+run "$INSTALLER/update.sh" --yes
+check "update.sh refuses a release that does not match its checksum" '[[ $? -ne 0 ]] && grep -q "does not match" "$SANDBOX/out" && grep -q "// zipped" "$EXT_DIR/extension.js"'
+printf '{"tag_name": "v9.9.0", "assets": []}' > "$SANDBOX/latest.json"
+run "$INSTALLER/update.sh" --yes
+check "update.sh refuses a release without the zip" '[[ $? -ne 0 ]] && grep -q "has no greedy-clipboard-history-dialog-9.9.0.zip" "$SANDBOX/out"'
+release_answer v9.9.0 "$NEW_ZIP"
+cp "$EXT_DIR/features.js" "$SANDBOX/features.before"
+run "$INSTALLER/update.sh" --yes
+check "update.sh installs a newer release and keeps the installed modules" '[[ $? -eq 0 ]] && grep -q "// newer" "$EXT_DIR/extension.js" && cmp -s "$SANDBOX/features.before" "$EXT_DIR/features.js"'
+check "update.sh leaves the installer copy in place and no download" '[[ -x "$INSTALLER/update.sh" ]] && ! ls "$XDG_DATA_HOME/greedy-clipboard-history-dialog" | grep -q download'
+run "$INSTALLER/update.sh" --yes
+check "update.sh does nothing when the installed release is the latest" '[[ $? -eq 0 ]] && grep -q "^Up to date: 9.9.0" "$SANDBOX/out"'
+release_answer v9.10.0 "$NEW_ZIP"
+run "$INSTALLER/update.sh" --yes
+check "versions compare as numbers (9.10.0 is newer than 9.9.0)" '[[ $? -ne 0 ]] && grep -q "has no greedy-clipboard-history-dialog-9.10.0.zip" "$SANDBOX/out"'
+unset GREEDY_CLIPBOARD_LATEST_RELEASE_URL
+
 (( failures == 0 ))

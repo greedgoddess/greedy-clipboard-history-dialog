@@ -7,6 +7,8 @@
 UUID="greedy-clipboard-history-dialog@greedgoddess"
 SETTINGS_PATH="/org/gnome/shell/extensions/greedy-clipboard-history-dialog/"
 CURSOR_FOLLOW_KEY="${SETTINGS_PATH}cursor-follow"
+# This project on GitHub; update.sh installs its releases.
+GITHUB_REPOSITORY="greedgoddess/greedy-clipboard-history-dialog"
 
 # The original extension, and earlier versions of this fork, which used the
 # original's identity. uninstall-previous-version.sh migrates from these.
@@ -31,6 +33,9 @@ LEGACY_HISTORY_DIR="$CACHE_HOME/$LEGACY_UUID"
 # not the UUID in its metadata.json.
 WORK_DIR="$DATA_HOME/greedy-clipboard-history-dialog"
 BACKUP_DIR="$WORK_DIR/backup"
+# The installer scripts kept for an install from a release zip; the
+# preferences' Update button runs update.sh from here.
+INSTALLER_DIR="$WORK_DIR/installer"
 
 # Whether this machine is set up for users or for development, kept in the
 # extension's settings (developer-mode) so that the extension can read it

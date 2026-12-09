@@ -27,6 +27,11 @@ desktop. CI does not run the smoke test: it needs a real GNOME session, so it ru
 on a GNOME desktop only. CI runs everything else. The cursor-follow unit tests need Node.js
 (`sudo dnf install nodejs`).
 
+Hosted CI on GitHub runs for pull requests, pushes to `main` and runs started
+by hand (Actions → CI → Run workflow), not for every push to a branch. Run
+`tests/run-tests.sh` and `./build.sh && python3 tests/check_build.py`
+locally before each push.
+
 Automated tests cannot see where the panel opens. Before recording a new
 GNOME Shell version as verified in the README, go through the
 [testing checklist](docs/cursor-follow.md#testing) by hand.
@@ -107,8 +112,16 @@ signing key).
 
    `git tag -v` needs `gpg.ssh.allowedSignersFile` set; GitHub shows the
    tag as **Verified** once it is pushed.
-3. Create the GitHub release from that tag, with the changelog section as
-   notes.
+3. Pack the release zip from the tested build and attach it, with its
+   checksum, to the GitHub release created from that tag (changelog section
+   as notes):
+
+   ```bash
+   ./release-asset.sh
+   gh release create vX.Y.Z --verify-tag --notes-file NOTES.md \
+       dist/greedy-clipboard-history-dialog-X.Y.Z.zip \
+       dist/greedy-clipboard-history-dialog-X.Y.Z.zip.sha256
+   ```
 
 ## Screenshots
 
@@ -137,3 +150,78 @@ for screenshots with a wallpaper gradient, which PNG compresses poorly.
 is empty. After changing files in `feature/`, run `./build.sh` first. The
 installer warns when a source file is newer than the build, because those
 changes would otherwise not be installed, without any other sign of it.
+
+<a id="release-asset-zip"></a>
+## `release-asset:zip`
+
+`./release-asset.sh` packs `build/` into
+`dist/greedy-clipboard-history-dialog-<version>.zip` and writes its SHA-256
+to the same name with `.sha256` added. It packs only a build of a tested
+release whose `project_version` is the checkout's `VERSION`, and refuses when
+source files are newer than the build. The zip has one top folder,
+`greedy-clipboard-history-dialog-<version>/`, holding `install.sh`,
+`uninstall.sh`, `uninstall-previous-version.sh`, `verify.sh`,
+`scripts/common.sh`, `update.sh`, `VERSION`, `NOTICE`, `CHANGELOG.md`,
+`README.md` and `build/` with the extension and every optional module. It contains the
+original's code with its LICENSE and copyright notices, as described in
+NOTICE.
+
+<a id="release-asset-tag"></a>
+## `release-asset:tag`
+
+`./release-asset.sh` refuses unless `HEAD` carries the tag `v<VERSION>`.
+Together with the version check above, the tag, `VERSION` and the build's
+`project_version` then agree, and the zip is made from the tagged commit.
+
+<a id="build-tested-modules"></a>
+## `build:tested-modules`
+
+`./build.sh` writes `tested_modules` to `build-info.json`: the optional
+modules whose manual check in `tested-releases.json` passed for the release
+being built (matched by content SHA-256). Check names map to modules by
+their first words: "Password managers", "Custom add-ins", "Quick settings",
+"Earbuds", "Gestures", "Large spacing". Earbuds are listed only with the
+quick settings. A build of an untested release lists none.
+
+<a id="install-all-tested"></a>
+## `install:all-tested`
+
+`./install.sh --with-all-tested` includes every module in the build's
+`tested_modules`. A module's own `--with-…` or `--without-…` flag still
+decides for that module. A build without `tested_modules` (made before
+1.8.0) is refused with this flag. Configuration management can use it
+instead of listing the module flags.
+
+<a id="install-from-zip"></a>
+## `install:from-zip`
+
+`./install.sh --from-zip FILE` installs a release zip instead of `build/`.
+When `FILE.sha256` exists, the zip must match it; otherwise the installer
+warns and continues. The zip is unpacked into a temporary folder under
+`~/.local/share/greedy-clipboard-history-dialog/`, which is removed
+afterwards, and its `build/` is installed with the usual module flags. Run
+from an unpacked zip, `./install.sh` installs the zip's own `build/` without
+`--from-zip`.
+
+Neither needs network access or a running GNOME Shell. `gsettings` and
+`dconf` need a session bus; `dbus-run-session ./install.sh …` provides one.
+Without GNOME Shell, `gnome-extensions enable` fails and the UUID is added to
+`org.gnome.shell enabled-extensions` instead; the extension starts at the
+next login. The version installed is in `build-info.json`
+(`project_version`) in the extension folder, readable without a session.
+
+<a id="install-installer-copy"></a>
+## `install:installer-copy`
+
+An install from a release zip (`--from-zip`, or a run of an unpacked zip's
+`install.sh`, recognised by the missing `.git`) copies the installer scripts
+(`install.sh`, `update.sh`, `uninstall.sh`, `uninstall-previous-version.sh`,
+`verify.sh`, `scripts/common.sh`) and `VERSION`, `NOTICE`, `CHANGELOG.md` and
+`README.md` from the zip to
+`~/.local/share/greedy-clipboard-history-dialog/installer/`, replacing an
+earlier copy, and sets `checkout-path` to that folder. The preferences'
+Update button runs `update.sh` from there, which installs newer releases
+([update:from-release](docs/update-notifications.md#update-from-release)).
+An install from a git checkout sets `checkout-path` to the checkout and
+keeps no copy. `./uninstall.sh --purge` removes the copy with the rest of
+that folder.

@@ -78,12 +78,12 @@ compiled = subprocess.run(['glib-compile-schemas', '--strict', '--dry-run', str(
 check('schema compiles', compiled.returncode == 0, compiled.stderr.strip())
 for key in ('private-history', 'private-history-previous-mode', 'clear-at-login', 'gesture-touchscreen-tap', 'gesture-touchpad-hold', 'gesture-blocklist', 'custom-addins', 'addin-diagnostics', 'glass-look', 'glass-transparency', 'quick-settings', 'quick-settings-collapsed', 'quick-settings-earbuds', 'quick-settings-media', 'quick-settings-output', 'quick-settings-outputs-hidden', 'quick-settings-outputs-seen', 'identify-windows-request',
             'identified-windows', 'password-managers', 'shortcut-password-manager', 'hover-preview', 'large-spacing', 'update-notifications', 'developer-mode', 'checkout-path', 'update-last-check',
-            'update-notified'):
+            'update-notified', 'update-available'):
     check(f'{key} key', f'<key name="{key}"' in xml)
 info_file = EXT / 'build-info.json'
 info = json.loads(info_file.read_text(encoding='utf-8')) if info_file.is_file() else {}
 provenance = ('project_version', 'feature_commit', 'upstream_url', 'upstream_version', 'source_url',
-              'content_sha256', 'tested_release', 'built_at', 'built_on_gnome_shell')
+              'content_sha256', 'tested_release', 'tested_modules', 'built_at', 'built_on_gnome_shell')
 check('build-info.json records the provenance',
       info.get('upstream_version') == original_meta.get('version') and all(k in info for k in provenance))
 original_keys = set(re.findall(rb'<key name="([^"]+)"', b''.join(

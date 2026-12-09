@@ -2,12 +2,14 @@
  *
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Once a day, when 'update-notifications' is on, checks for an update and
- * shows a GNOME notification, once per update:
- *  - developer mode: a Clipboard History release that is not in this
- *    project's tested-releases.json yet (run ./update-test-and-push.sh);
- *  - otherwise: a newer tested release or newer feature code in this
- *    project's GitHub repository than the installed build (run ./update.sh).
+ * When 'update-notifications' is on:
+ *  - developer mode: once a day, checks for a Clipboard History release that
+ *    is not in this project's tested-releases.json yet and shows a GNOME
+ *    notification, once per release (run ./update-test-and-push.sh);
+ *  - otherwise: ten minutes after GNOME Shell starts, once per login, checks
+ *    for a newer release of this project on GitHub and stores the result in
+ *    'update-available' for the preferences, without a notification. The
+ *    preferences' Update button runs update.sh.
  * Explained section by section in docs/update-notifications.md.
  */
 
@@ -27,12 +29,45 @@ Gio._promisify(Gio.File.prototype, 'load_contents_async');
 
 const REPOSITORY = 'greedgoddess/greedy-clipboard-history-dialog';
 const TESTED_RELEASES_URL = `https://raw.githubusercontent.com/${REPOSITORY}/main/tested-releases.json`;
-const FEATURE_COMMITS_URL = `https://api.github.com/repos/${REPOSITORY}/commits?path=feature&per_page=1`;
+const LATEST_RELEASE_URL = `https://api.github.com/repos/${REPOSITORY}/releases/latest`;
 const ORIGINAL_INFO_URL =
     'https://extensions.gnome.org/extension-info/?uuid=clipboard-history%40manouchehr&shell_version=';
 
 const CHECK_INTERVAL_SECONDS = 24 * 60 * 60;
 const FIRST_CHECK_DELAY_SECONDS = 2 * 60;
+const RELEASE_CHECK_DELAY_SECONDS = 10 * 60;
+
+// GNOME Shell keeps a module loaded until it restarts, which on Wayland
+// means until the next login; disabling and enabling the extension, as every
+// screen lock does, does not reset this. So the release check runs once per
+// login.
+let releaseCheckedThisLogin = false;
+
+/** For the tests: start as if just logged in. */
+export function resetLoginForTests() {
+    releaseCheckedThisLogin = false;
+}
+
+/** [update-notify:compare-versions]
+ * Whether version a ("1.10.0", or a tag "v1.10.0") is newer than b. Parts are
+ * compared as numbers; a version that is not dotted numbers is never newer.
+ * See docs/update-notifications.md#update-notify-compare-versions */
+export function isNewerVersion(a, b) {
+    const parse = v => /^v?\d+(\.\d+)*$/.test(v ?? '') ? v.replace(/^v/, '').split('.').map(Number) : null;
+    const [x, y] = [parse(a), parse(b)];
+    if (!x || !y)
+        return false;
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+        if ((x[i] ?? 0) !== (y[i] ?? 0))
+            return (x[i] ?? 0) > (y[i] ?? 0);
+    }
+    return false;
+}
+
+function logSkipped(error) {
+    // Offline, or a site not answering: the next check tries again.
+    console.log(`greedy-clipboard-history-dialog: update check skipped: ${error.message}`);
+}
 
 export class UpdateNotifier {
     constructor(extension, settings) {
@@ -66,9 +101,10 @@ export class UpdateNotifier {
     }
 
     /** [update-notify:schedule]
-     * Plans the next check: a day after the last one, stored in the settings
-     * because every screen lock disables and re-enables the extension, but
-     * never sooner than two minutes after enabling.
+     * Plans the next check. Developer mode: a day after the last one, stored
+     * in the settings because every screen lock disables and re-enables the
+     * extension, but never sooner than two minutes after enabling. Otherwise:
+     * ten minutes after enabling, once per login.
      * See docs/update-notifications.md#update-notify-schedule */
     _schedule() {
         if (this._timeoutId) {
@@ -77,6 +113,17 @@ export class UpdateNotifier {
         }
         if (!this._enabled())
             return;
+
+        if (!this._settings.get_boolean('developer-mode')) {
+            if (releaseCheckedThisLogin)
+                return;
+            this._timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_LOW, RELEASE_CHECK_DELAY_SECONDS, () => {
+                this._timeoutId = 0;
+                this._checkRelease(this._cancellable);
+                return GLib.SOURCE_REMOVE;
+            });
+            return;
+        }
 
         const sinceLastCheck = GLib.get_real_time() / 1e6 - this._settings.get_int64('update-last-check');
         const delay = Math.max(FIRST_CHECK_DELAY_SECONDS, Math.ceil(CHECK_INTERVAL_SECONDS - sinceLastCheck));
@@ -87,22 +134,20 @@ export class UpdateNotifier {
         });
     }
 
-    /** One check. Every request in it uses the cancellable it started with,
-     * so that switching notifications off stops exactly this check. */
+    /** One developer-mode check. Every request in it uses the cancellable it
+     * started with, so that switching notifications off stops exactly this
+     * check. */
     async _check(cancellable) {
         this._settings.set_int64('update-last-check', Math.floor(GLib.get_real_time() / 1e6));
         try {
             const tested = await this._newestTestedRelease(cancellable);
             if (cancellable.is_cancelled())
                 return;
-            if (this._settings.get_boolean('developer-mode'))
-                await this._checkOriginal(tested, cancellable);
-            else
-                await this._checkRepository(tested, cancellable);
+            await this._checkOriginal(tested, cancellable);
         } catch (error) {
             // Offline, or a site not answering: try again at the next check.
             if (!cancellable.is_cancelled())
-                console.log(`greedy-clipboard-history-dialog: update check skipped: ${error.message}`);
+                logSkipped(error);
         }
     }
 
@@ -122,24 +167,32 @@ export class UpdateNotifier {
         }
     }
 
-    /** [update-notify:user-check]
-     * Otherwise: does this project's repository have a newer tested release,
-     * or newer feature code, than the build that is installed?
-     * See docs/update-notifications.md#update-notify-user-check */
-    async _checkRepository(tested, cancellable) {
-        const installed = await this._installedBuild(cancellable);
-        const commits = await this._fetchJson(FEATURE_COMMITS_URL, cancellable);
-        const latestFeatureCommit = Array.isArray(commits) ? commits[0] : null;
-        if (!/^[0-9a-f]{40}$/.test(latestFeatureCommit?.sha ?? ''))
-            throw new Error('GitHub answered without a commit');
-        const newRelease = tested && Number.isInteger(installed.upstream_version) &&
-            tested.version > installed.upstream_version;
-        const newFeature = Boolean(installed.feature_commit) &&
-            latestFeatureCommit.sha !== installed.feature_commit;
-        if (newRelease || newFeature) {
-            this._notifyOnce(cancellable, `update:${tested?.version}:${latestFeatureCommit?.sha}`,
-                'Greedy Clipboard History has an update',
-                `Run ./update.sh in ${this._checkoutPath()}, then log out and back in.`);
+    /** [update-notify:release-check]
+     * Otherwise: is the latest release of this project on GitHub newer than
+     * the installed build? The answer goes to 'update-available' (the
+     * version, or '' when there is none); no notification is shown.
+     * See docs/update-notifications.md#update-notify-release-check */
+    async _checkRelease(cancellable) {
+        try {
+            const installed = await this._installedBuild(cancellable);
+            const release = await this._fetchJson(LATEST_RELEASE_URL, cancellable);
+            const latest = typeof release?.tag_name === 'string' ? release.tag_name.replace(/^v/, '') : '';
+            if (!/^\d+(\.\d+)*$/.test(latest))
+                throw new Error('GitHub answered without a release version');
+            if (cancellable.is_cancelled() || !this._enabled())
+                return;
+            this._settings.set_int64('update-last-check', Math.floor(GLib.get_real_time() / 1e6));
+            this._settings.set_string('update-available',
+                isNewerVersion(latest, installed.project_version) ? latest : '');
+        } catch (error) {
+            if (!cancellable.is_cancelled())
+                logSkipped(error);
+        } finally {
+            // A cancelled check (switched off, or the screen locked) runs
+            // again when enabled; a finished or failed one waits for the
+            // next login.
+            if (!cancellable.is_cancelled())
+                releaseCheckedThisLogin = true;
         }
     }
 

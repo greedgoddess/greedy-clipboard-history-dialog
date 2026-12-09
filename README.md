@@ -61,8 +61,10 @@ preferences:
   settings, clear) instead of the menu entries at the bottom, and rounded
   corners shared with the password manager windows. Install it with
   `./install.sh --with-large-spacing`; see [large spacing](docs/large-spacing.md).
-- **Update notifications:** a notification when there is an update to
-  install; see [update notifications](docs/update-notifications.md).
+- **Updates:** a check for a newer release ten minutes after login, shown in
+  the preferences with an Update button; developer machines get notifications
+  about new releases of the original instead. See
+  [updates](docs/update-notifications.md).
 
 This repository contains the additions and the tooling to build and maintain
 them against tested releases of Clipboard History; it does not keep a
@@ -130,7 +132,7 @@ release instead, add `--branch` and its tag (see
 [Releases](https://github.com/greedgoddess/greedy-clipboard-history-dialog/releases)).
 `install.sh` builds first if needed. Log out and back in, then check with
 `./verify.sh`. The first install switches **Open at mouse pointer** and
-**Update notifications** on, and **Private history folder** is on by
+**Check for updates** on, and **Private history folder** is on by
 default; everything else starts off. The preferences
 can change all of them.
 
@@ -138,6 +140,14 @@ The installer installs what is in `build/` and only builds when that folder
 is empty. After updating the source files, run `./build.sh` before
 `./install.sh`; the installer warns when the source files are newer than the
 build.
+
+**From a release zip, without network access:** each release after 1.7.0
+has `greedy-clipboard-history-dialog-<version>.zip` and its `.sha256`
+attached. `./install.sh --from-zip FILE` installs it from any copy of this
+project, or unpack it and run its own `./install.sh`. No build, no network and
+no running GNOME Shell are needed; run it inside `dbus-run-session` when there
+is no session bus. See
+[CONTRIBUTING.md](CONTRIBUTING.md#install-from-zip).
 
 **From Clipboard History or an earlier version of this project:** run
 `./uninstall-previous-version.sh` before `./install.sh`. It copies your
@@ -148,9 +158,17 @@ password manager integration, `--with-custom-addins` custom add-ins,
 `--with-gestures` the gestures, and `--with-large-spacing` large spacing;
 `--without-…` removes them. All are left out by default, and each is kept
 by later installs. (`--with-1password` is the older name for the first.)
+`--with-all-tested` includes every module whose manual check passed for
+the release; a `--without-…` flag still leaves one out.
 
-**Update:** `./update.sh` (pulls this repository, builds the newest tested
-release, installs), then log out and back in.
+**Update:** Preferences → Cursor-Follow shows the installed version and,
+when **Check for updates** is on, whether a newer release was found ten
+minutes after login; there is no notification. Its **Update** button runs
+`update.sh`: in a git checkout it pulls this repository, builds the newest
+tested release and installs it; after an install from a release zip it
+installs the latest release zip from GitHub. Log out and back in afterwards.
+On a developer machine (`--dev`), notifications report new releases of the
+original instead, and there is no Update button.
 
 **Uninstall:** `./uninstall.sh` keeps history and settings; add `--purge`
 to delete them too.
@@ -226,7 +244,7 @@ Anthropic), directed and tested by the author.
 | Build: release differs from the tested one | The download changed; a developer machine re-tests it with `./update-test-and-push.sh --force --push` |
 | Build warns, or the panel opens below its icon | See [what can break](docs/cursor-follow.md#what-can-break-and-what-happens-then) |
 | Two clipboard icons in the panel | The old extension is enabled again; run `./uninstall-previous-version.sh` |
-| No update notifications | Check Preferences → Cursor-Follow, and the last check in `./verify.sh` |
+| No newer release shown, or no notification on a developer machine | Check the switch in Preferences → Cursor-Follow, and the last check in `./verify.sh` |
 | Anything else | `journalctl -f -o cat /usr/bin/gnome-shell` |
 
 ## License

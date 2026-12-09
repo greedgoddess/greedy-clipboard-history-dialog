@@ -12,7 +12,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CODE = [*ROOT.glob('feature/*.js'), *ROOT.glob('feature/*.css'), *ROOT.glob('feature/*.xml'),
-        ROOT / 'install.sh', ROOT / 'update-test-and-push.sh', *ROOT.glob('scripts/*.py')]
+        ROOT / 'build.sh', ROOT / 'install.sh', ROOT / 'release-asset.sh', ROOT / 'update.sh', ROOT / 'update-test-and-push.sh', *ROOT.glob('scripts/*.py')]
 TAG = re.compile(r'\[([a-z]+(?:-[a-z]+)*:[a-z]+(?:-[a-z]+)*)\]')
 ANCHOR = re.compile(r'<a id="([^"]+)"></a>')
 
